@@ -39,6 +39,7 @@ function input(c, v, t) {
   else if (c.t === 'as') h = `<select ${a}>${options(DB.assets.map(x => [x.id, x.name]), v)}</select>`;
   else if (c.t === 'area') h = `<textarea ${a}>${esc(v)}</textarea>`;
   else if (c.t === 'file') h = `<input type="file" name="${c.k}" accept="image/*,application/pdf">`;
+  else if (c.t === 'number') h = `<input ${a} type="text" inputmode="decimal" data-num pattern="-?[0-9]*[.]?[0-9]*" title="أرقام فقط، ويمكن استخدام العلامة العشرية" value="${esc(v)}">`;
   else h = `<input ${a} type="${c.t}" step="any" value="${esc(c.t === 'month' ? v?.slice(0, 7) : v)}">`;
   return `<label data-f="${c.k}">${c.l}${h}</label>`;
 }
@@ -152,3 +153,9 @@ async function start() {
 }
 // زر الحفظ يعمل أيضاً داخل صفحات المعاينة التي تمنع إرسال النماذج
 document.addEventListener('click', e => { const b = e.target.closest('form button.btn:not([type=button])'); if (!b) return; e.preventDefault(); if (b.form.reportValidity()) b.form.onsubmit({ preventDefault() {}, target: b.form }); });
+
+// الخانات الرقمية: تحويل الأرقام العربية والفاصلة (٫ ، ,) إلى الصيغة المقبولة للحساب
+document.addEventListener('input', e => {
+  if (!e.target.matches('[data-num]')) return;
+  e.target.value = e.target.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫،,\/]/g, '.').replace(/[^0-9.-]/g, '');
+});
