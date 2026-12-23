@@ -32,5 +32,5 @@ function localClient() {
     };
     return q;
   };
-  return { from, auth: { getSession: async () => ({ data: { session: { user: { id: 1 } } } }), signOut: async () => {} } };
+  return { from, auth: { getSession: async () => ({ data: { session: sessionStorage.in ? { user: { id: 1 } } : null } }), signInWithPassword: async () => { sessionStorage.in = 1; return {}; }, signOut: async () => { delete sessionStorage.in; } } };
 }

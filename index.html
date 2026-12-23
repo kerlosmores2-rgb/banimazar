@@ -3,33 +3,39 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>إدارة محطات الصرف الصحي - بني مزار</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
-<body>
-<button class="menu-toggle" id="menuToggle">☰</button>
+<body class="login">
+<!-- رأس الصفحة: الشعار واسم الشركة والبرنامج -->
+<div class="top">
+  <img src="logo.png" alt="شعار الشركة">
+  <b>شركة مياه الشرب والصرف الصحي بالمنيا</b>
+  <small>إحدى الشركات التابعة للشركة القابضة لمياه الشرب والصرف الصحي</small>
+  <h1>برنامج إدارة محطات الصرف الصحي - فرع بني مزار</h1>
+</div>
+<button class="menu-toggle" id="menuToggle">☰ القائمة</button>
 <div class="container">
-  <!-- البيانات الرسمية: تظهر في كل صفحة وكل طباعة -->
-  <div class="top">
-    <h1>برنامج إدارة محطات الصرف الصحي - فرع بني مزار</h1>
-    <b>شركة مياه الشرب والصرف الصحي بالمنيا</b>
-    <small>إعداد وتصميم مدير المحطات : كيرلس موريس يعقوب</small>
-    <small> نائب مدير الفرع لشؤون الصرف الصحي : مهندس/ منصور رجب عبدالله</small>
-    <small>مدير عام الفرع : كيميائي / إكرامي ممدوح أبو السعود</small>
-  </div>
   <div class="main-layout">
-    <!-- القائمة الجانبية -->
-    <div class="sidebar" id="sidebar"><div class="sidebar-logo">💧<h3>أقسام البرنامج</h3></div><div id="nav"></div></div>
+    <div class="sidebar" id="sidebar"><div id="nav"></div></div>
     <div class="content">
       <div class="header"><h1 id="title"></h1><div class="user-info">👤 <span id="userName"></span></div></div>
+      <div id="tabs"></div>
       <div id="pageContent"></div>
     </div>
   </div>
 </div>
+<!-- الأسماء أسفل كل الصفحات، ولا تظهر في الطباعة -->
+<footer>
+  <b class="credit">تم تصميم وتطوير البرنامج بواسطة كيرلس موريس يعقوب</b>
+  <span><b>مدير المحطات</b><br>كيرلس موريس يعقوب</span>
+  <span><b>نائب مدير الفرع لشؤون الصرف الصحي</b><br>مهندس/ منصور رجب عبدالله</span>
+  <span><b>مدير عام فرع بني مزار</b><br>كيميائي إكرامي ممدوح أبو السعود</span>
+</footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="data.js"></script>
-<script src="offline.js"></script>
-<script src="app.js"></script>
-<script src="reports.js"></script>
+<script src="data.js?v=7"></script>
+<script src="offline.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="reports.js?v=7"></script>
 </body>
 </html>

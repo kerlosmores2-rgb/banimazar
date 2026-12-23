@@ -17,7 +17,7 @@ const myStations = () => DB.stations.filter(s => ME.role === 'admin' || ME.stati
 // ----- عرض القيم والجداول -----
 const show = (r, c) => c.t === 'st' ? stName(r[c.k]) : c.t === 'as' ? DB.assets.find(a => a.id == r[c.k])?.name : c.t === 'month' ? r[c.k]?.slice(0, 7) : r[c.k];
 const columns = t => [...T[t][1], ...(CALC[t] || []).map(([k, l]) => ({ k, l, t: 'number', sum: 1 }))];
-const SUM = ['hours', 'received', 'consumed', 'claim', 'value', 'cost', 'kwh', 'water', 'amount', 'qty', 'liters', 'run_hours', 'treated_m3', 'sludge_m3', 'chlorine_kg', 'oil_liters'];
+const SUM = ['total', 'hours', 'received', 'consumed', 'claim', 'value', 'cost', 'kwh', 'water', 'amount', 'qty', 'liters', 'run_hours', 'treated_m3', 'sludge_m3', 'chlorine_kg', 'oil_liters'];
 function table(t, rows, actions) {
   if (!rows.length) return '<p>لا توجد بيانات.</p>';
   const cols = columns(t).filter(c => rows.some(r => r[c.k] != null && r[c.k] !== ''));
@@ -29,7 +29,7 @@ function table(t, rows, actions) {
 
 // ----- خانات الإدخال -----
 const options = (list, v, first = 'اختر') => `<option value="">${first}</option>` + list.map(([a, b]) => `<option value="${esc(a)}"${a == v ? ' selected' : ''}>${esc(b)}</option>`).join('');
-const NEED = ['code', 'name', 'kind', 'station_id', 'category', 'month', 'fault_date', 'section', 'item'];
+const NEED = ['part_name', 'qty', 'email', 'code', 'name', 'kind', 'station_id', 'category', 'month', 'fault_date', 'section', 'item'];
 function input(c, v, t) {
   const need = NEED.includes(c.k) && !(t === 'archive' && c.k === 'station_id') && !(t === 'employees' && c.k === 'code') ? 'required' : '';
   const a = `name="${c.k}" ${need}`;
@@ -54,6 +54,8 @@ function form(t, row = {}) {
   // إظهار خانات نوع الأصل المختار فقط
   const fit = () => { if (t !== 'assets') return; const keys = (CATS[el.category.value] || '').split(' '); f.querySelectorAll('[data-f]').forEach(l => l.hidden = !['station_id', 'category', 'name', 'status', 'specs', ...keys].includes(l.dataset.f)); f.querySelectorAll('[hidden]').forEach(l => l.style.display = 'none'); f.querySelectorAll('[data-f]:not([hidden])').forEach(l => l.style.display = ''); };
   fit();
+  if (!row.id && el.month) el.month.value = new Date().toISOString().slice(0, 7);
+  if (!row.id && el.cl_price) el.cl_price.value = price('كلور') ?? '';
   // التعبئة التلقائية: السعر، الكفاءة، القراءة والرصيد السابق
   if (!row.id && el.price && price(t === 'water_use' ? 'مياه' : 'كهرباء') && t !== 'tariffs') el.price.value = price(t === 'water_use' ? 'مياه' : 'كهرباء');
   f.onchange = async e => {
@@ -63,15 +65,23 @@ function form(t, row = {}) {
     if (t === 'pumping' && n === 'station_id') el.efficiency.value = DB.stations.find(s => s.id == sid)?.efficiency || .7;
     if (n === 'asset_id' && el.flow_m3h) el.flow_m3h.value = DB.assets.find(a => a.id == e.target.value)?.flow_m3h ?? '';
     if (t === 'gen_runs' && ['station_id', 'load'].includes(n)) { const g = DB.assets.find(a => a.station_id == sid && a.category === 'مولد'); el.rate.value = (el.load.value === 'بدون حمل' ? g?.fuel_noload : g?.fuel_load) ?? ''; }
-    if (!row.id && ['power', 'water_use', 'diesel'].includes(t) && ['station_id', 'month', 'meter_no'].includes(n) && sid && el.month.value) {
-      const m = el.month.value + '-01';
-      const last = (await all(t)).filter(r => r.station_id == sid && r.month < m && (!el.meter_no || r.meter_no === el.meter_no.value)).sort((a, b) => b.month.localeCompare(a.month))[0];
-      if (t === 'diesel') {
-        el.opening.value = last?.closing ?? '';
-        el.consumed.value = r2((await all('gen_runs')).filter(r => r.station_id == sid && r.date.startsWith(el.month.value)).reduce((s, r) => s + +r.liters, 0));
-      } else el.previous.value = last?.current ?? '';
-    }
+    if (['station_id', 'month', 'meter_no'].includes(n)) await previous();
   };
+  // جلب القراءة أو الرصيد السابق من آخر شهر مسجل
+  async function previous() {
+    const key = { power: ['previous', 'current'], water_use: ['previous', 'current'], diesel: ['opening', 'closing'], treatment: ['cl_opening', 'cl_closing'] }[t];
+    const sid = el.station_id?.value;
+    if (row.id || !key || !sid || !el.month.value) return;
+    const m = el.month.value + '-01';
+    const last = (await all(t)).filter(r => r.station_id == sid && r.month < m && (!el.meter_no || !el.meter_no.value || r.meter_no === el.meter_no.value)).sort((a, b) => b.month.localeCompare(a.month))[0];
+    el[key[0]].value = last?.[key[1]] ?? '';
+    el[key[0]].readOnly = last?.[key[1]] != null; // أول مرة فقط يُكتب يدوياً
+    if (el.meter_no && !el.meter_no.value && last) el.meter_no.value = last.meter_no;
+    if (t === 'diesel') {
+      const used = r2((await all('gen_runs')).filter(r => r.station_id == sid && r.date.startsWith(el.month.value)).reduce((s, r) => s + +r.liters, 0));
+      if (used) el.consumed.value = used;
+    }
+  }
   f.onsubmit = async e => {
     e.preventDefault();
     const d = {};
@@ -95,16 +105,26 @@ function form(t, row = {}) {
 }
 
 // ----- صفحة أي قسم -----
+const NAMES = { home: 'الرئيسية', reports: 'التقارير', inspect: 'تقارير المرور' };
+const label = k => NAMES[k] || T[k][0];
+const INSIDE = { stations: '🏭', assets: '⚙️', faults: '🔧', parts: '🔩', inspect: '📋', pumping: '💧', power: '⚡', claims: '⚠️', gen_runs: '🔌', diesel: '🛢️', water_use: '🚰', treatment: '🧪', employees: '👷', tariffs: '💰' };
+function tabs(p) {
+  const group = p === 'buildings' ? 'assets' : p, side = group in INSIDE ? 'stations' : p;
+  $('#tabs').innerHTML = group === 'assets' ? `<div class="bar"><button class="btn ${p === 'assets' ? '' : 'o'}" data-p="assets">الأصول</button><button class="btn ${p === 'buildings' ? '' : 'o'}" data-p="buildings">المباني</button></div>` : '';
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.p === (p === 'buildings' ? 'assets' : p)));
+  $('#tabs').onclick = e => { const b = e.target.closest('[data-p]'); if (b) page(b.dataset.p); };
+}
 async function load() { [DB.stations, DB.assets, DB.tariffs] = await Promise.all([all('stations'), all('assets'), all('tariffs')]); }
 async function page(p) {
-  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.p === p));
+  tabs(p);
   $('#sidebar').classList.remove('open');
   await load();
   const m = $('#pageContent');
-  $('#title').textContent = T[p]?.[0] || { home: 'الرئيسية', reports: 'التقارير', inspect: 'تقرير المرور' }[p];
+  $('#title').textContent = label(p);
   if (p === 'home') return home(m);
   if (p === 'reports') return reports(m);
   if (p === 'inspect') return inspect(m);
+  if (p === 'profiles') return users(m);
   const rows = await all(p);
   if (!OFFLINE && p === 'archive') for (const r of rows) if (r.file) r.file = (await sb.storage.from('archive').createSignedUrl(r.file, 3600)).data?.signedUrl;
   const mine = myStations().map(s => s.id);
@@ -135,22 +155,70 @@ async function home(m) {
   m.innerHTML = `<div class="stats-grid">${card('🏭', mine.length, 'محطة')}${card('⚙️', DB.assets.filter(a => mine.includes(a.station_id)).length, 'أصل')}${card('🛑', DB.assets.filter(a => a.status === 'متوقف' && mine.includes(a.station_id)).length, 'أصل متوقف')}${card('🔧', faults.length, 'عطل قائم')}</div><h3>الأعطال القائمة</h3>${table('faults', faults)}`;
 }
 
+// ----- صفحة الدخول -----
+function loginPage() {
+  document.body.classList.add('login');
+  $('#pageContent').innerHTML = `<form class="f card"><label>البريد الإلكتروني<input name="email" type="email" required></label><label>كلمة المرور<input name="password" type="password" required></label><button class="btn">دخول</button>${OFFLINE ? '<small>وضع التجربة: اكتب أي بريد وكلمة مرور</small>' : ''}</form>`;
+  $('#pageContent form').onsubmit = async e => { e.preventDefault(); await q(sb.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)))); start(); };
+}
 // ----- بدء التشغيل -----
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) {
-    $('#pageContent').innerHTML = '<form class="f"><label>البريد<input name="email" type="email" required></label><label>كلمة المرور<input name="password" type="password" required></label><button class="btn">دخول</button></form>';
-    $('#pageContent form').onsubmit = async e => { e.preventDefault(); await q(sb.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)))); start(); };
-    return;
-  }
-  ME = await q(sb.from('profiles').select('*').eq('id', session.user.id).single());
-  $('#userName').textContent = ME.email + (OFFLINE ? ' (تجربة بدون إنترنت)' : '');
-  const icons = { home: '🏠', stations: '🏭', assets: '⚙️', buildings: '🏢', faults: '🔧', inspect: '📋', pumping: '💧', power: '⚡', claims: '⚠️', gen_runs: '🔌', diesel: '🛢️', water_use: '🚰', treatment: '🧪', employees: '👷', tariffs: '💰', archive: '🗄️', reports: '📊', profiles: '👤' };
-  $('#nav').innerHTML = Object.keys(icons).filter(k => (k !== 'profiles' || ME.role === 'admin') && (k !== 'reports' || can('report'))).map(k => `<div class="nav-item" data-p="${k}"><i>${icons[k]}</i><span>${T[k]?.[0] || { home: 'الرئيسية', reports: 'التقارير', inspect: 'تقرير المرور' }[k]}</span></div>`).join('') + (OFFLINE ? '' : '<div class="nav-item" data-p="out"><i>🚪</i><span>تسجيل الخروج</span></div>');
-  $('#nav').onclick = async e => { const n = e.target.closest('.nav-item'); if (!n) return; if (n.dataset.p === 'out') { await sb.auth.signOut(); location.reload(); } else page(n.dataset.p); };
+  if (!session) return loginPage();
+  ME = (await q(sb.from('profiles').select('*').eq('id', session.user.id)))[0];
+  if (!ME) { await sb.auth.signOut(); loginPage(); return toast('هذا الحساب ليس له صلاحية، راجع مدير البرنامج'); }
+  document.body.classList.remove('login');
+  $('#userName').textContent = ME.email + (OFFLINE ? ' (تجربة)' : '');
+  const side = { home: '🏠', stations: '🏭', archive: '🗄️', reports: '📊', profiles: '👤' };
+  const names = { stations: 'المحطات', profiles: 'المستخدمون' };
+  const item = (k, icon, text, cls = '') => `<div class="nav-item ${cls}" data-p="${k}"><i>${icon}</i><span>${text}</span></div>`;
+  $('#nav').innerHTML = Object.keys(side).filter(k => (k !== 'profiles' || ME.role === 'admin') && (k !== 'reports' || can('report'))).map(k => k === 'stations'
+    ? item('toggle', side[k], 'المحطات ▾') + `<div id="sub">${Object.keys(INSIDE).map(x => item(x, INSIDE[x], x === 'stations' ? 'بيانات المحطات' : label(x), 'sub')).join('')}</div>`
+    : item(k, side[k], names[k] || label(k))).join('') + item('out', '🚪', 'تسجيل الخروج');
+  $('#nav').onclick = async e => {
+    const n = e.target.closest('.nav-item'); if (!n) return;
+    if (n.dataset.p === 'toggle') $('#sub').hidden = !$('#sub').hidden;
+    else if (n.dataset.p === 'out') { await sb.auth.signOut(); location.reload(); }
+    else page(n.dataset.p);
+  };
   $('#menuToggle').onclick = () => $('#sidebar').classList.toggle('open');
   page('home');
 }
+
+// ----- المستخدمون: إضافة وتحديد الصلاحيات (للمدير) -----
+async function users(m) {
+  if (ME.role !== 'admin') return;
+  const rows = await all('profiles');
+  const perms = [['can_add', 'إضافة'], ['can_edit', 'تعديل'], ['can_delete', 'حذف'], ['can_report', 'تقارير']];
+  m.innerHTML = '<button class="btn" id="nu">➕ مستخدم جديد</button><div id="fm"></div><div id="list"></div><p>المستخدم بدون أي صلاحية يكون زائراً (عرض فقط).</p>';
+  $('#list').innerHTML = `<div class="w"><table><tr><th>البريد<th>الدور${perms.map(p => '<th>' + p[1]).join('')}<th>المحطات<th>إجراء${rows.map(r => `<tr><td>${esc(r.email)}<td>${r.role === 'admin' ? 'مدير' : 'مستخدم'}${perms.map(p => '<td>' + (r[p[0]] || 'لا')).join('')}<td>${esc(r.stations)}<td><button class="btn" data-e="${r.id}">تعديل</button> ${r.id !== ME.id ? `<button class="btn x" data-d="${r.id}">إلغاء</button>` : ''}`).join('')}</table></div>`;
+  const open = (row = {}) => {
+    $('#fm').innerHTML = `<form class="f">${row.id ? '' : '<label>البريد<input name="email" type="email" required></label><label>كلمة المرور (6 أحرف على الأقل)<input name="password" type="password" minlength="6" required></label>'}<label>الدور<select name="role"><option value="user">مستخدم</option><option value="admin"${row.role === 'admin' ? ' selected' : ''}>مدير</option></select></label>${perms.map(([k, l]) => `<label>${l}<select name="${k}"><option>لا</option><option${row[k] === 'نعم' ? ' selected' : ''}>نعم</option></select></label>`).join('')}<label>أكواد محطاته (بفاصلة، * للكل)<input name="stations" value="${esc(row.stations || '')}"></label><button class="btn">حفظ</button></form>`;
+    $('#fm form').onsubmit = async e => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target)), { email, password } = d;
+      delete d.email; delete d.password;
+      if (row.id) await q(sb.from('profiles').update(d).eq('id', row.id));
+      else if (OFFLINE) await q(sb.from('profiles').insert({ ...d, email }));
+      else {
+        // تسجيل الدعوة أولاً، ثم إنشاء الحساب بعميل منفصل حتى لا يخرج المدير
+        await q(sb.from('invites').upsert({ ...d, email: email.toLowerCase() }));
+        const other = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'new-user' } });
+        const { error } = await other.auth.signUp({ email, password });
+        if (error) { await sb.from('invites').delete().eq('email', email.toLowerCase()); return toast('لم يُنشأ الحساب: ' + error.message); }
+      }
+      page('profiles');
+    };
+  };
+  $('#nu').onclick = () => open();
+  let armed;
+  $('#list').onclick = async e => {
+    const { e: ed, d } = e.target.dataset;
+    if (ed) open(rows.find(r => r.id == ed));
+    if (d) { if (armed !== d) { armed = d; e.target.textContent = 'تأكيد'; return; } await q(sb.from('profiles').delete().eq('id', d)); page('profiles'); }
+  };
+}
+
 // زر الحفظ يعمل أيضاً داخل صفحات المعاينة التي تمنع إرسال النماذج
 document.addEventListener('click', e => { const b = e.target.closest('form button.btn:not([type=button])'); if (!b) return; e.preventDefault(); if (b.form.reportValidity()) b.form.onsubmit({ preventDefault() {}, target: b.form }); });
 
@@ -170,3 +238,11 @@ document.addEventListener('input', e => {
   const v = e.target.value.replace(/[زوظ,،٫\/]/g, '.');
   if (v !== e.target.value) e.target.value = v;
 });
+
+// بطاقات الموبايل: نضيف عنوان العمود لكل خانة، ويتولى ملف الشكل عرضها
+new MutationObserver(() => document.querySelectorAll('#pageContent table:not(.cards)').forEach(t => {
+  const head = t.rows[0];
+  if (!head || head.cells.length < 3 || [...head.cells].some(c => c.tagName !== 'TH')) return;
+  t.classList.add('cards');
+  [...t.rows].slice(1).forEach(r => [...r.cells].forEach((c, i) => { if (c.colSpan === 1) c.dataset.l = head.cells[i]?.textContent || ''; }));
+})).observe(document.body, { childList: true, subtree: true });
