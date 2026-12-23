@@ -163,3 +163,10 @@ document.addEventListener('change', e => {
   e.target.value = toNumber(e.target.value);
   e.target.setCustomValidity(isNaN(e.target.value) ? 'اكتب رقماً فقط' : '');
 }, true);
+
+// الكيبورد العربي: زر النقطة يكتب "ز" وزر الفاصلة يكتب "و"، فنحولهما فوراً إلى علامة عشرية
+document.addEventListener('input', e => {
+  if (!e.target.matches('[data-num]')) return;
+  const v = e.target.value.replace(/[زوظ,،٫\/]/g, '.');
+  if (v !== e.target.value) e.target.value = v;
+});
