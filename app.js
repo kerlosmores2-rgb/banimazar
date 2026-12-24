@@ -143,7 +143,7 @@ async function page(p) {
   };
   m.querySelectorAll('.bar select,.bar input').forEach(x => x.oninput = draw);
   draw();
-  if ($('#add')) $('#add').onclick = () => form(p);
+  if ($('#add')) $('#add').onclick = () => p === 'pumping' ? pumpForm() : form(p);
   let armed;
   $('#list').onclick = async e => {
     const { e: ed, d } = e.target.dataset;
@@ -250,3 +250,44 @@ new MutationObserver(() => document.querySelectorAll('#pageContent table:not(.ca
   t.classList.add('cards');
   [...t.rows].slice(1).forEach(r => [...r.cells].forEach((c, i) => { if (c.colSpan === 1) c.dataset.l = head.cells[i]?.textContent || ''; }));
 })).observe(document.body, { childList: true, subtree: true });
+
+// ----- إدخال المياه المرفوعة: كل طلمبة بتصرفها وساعاتها، والإجمالي = مجموع الطلمبات -----
+function pumpForm() {
+  const box = $('#fm');
+  box.innerHTML = `<form class="f">${input({ k: 'station_id', l: 'المحطة', t: 'st' }, '', 'pumping')}${input({ k: 'month', l: 'الشهر', t: 'month' }, new Date().toISOString().slice(0, 7), 'pumping')}${input({ k: 'efficiency', l: 'الكفاءة (0 - 1)', t: 'number' }, .7, 'pumping')}<div id="pumps" style="grid-column:1/-1">اختر المحطة لعرض طلمباتها.</div><h3 id="sumw" style="grid-column:1/-1"></h3><button class="btn">حفظ</button></form>`;
+  const f = box.firstChild, el = f.elements;
+  let old = [];
+  const lines = () => [...f.querySelectorAll('[data-pump]')].map(x => ({ x, asset_id: +x.dataset.pump, flow_m3h: +toNumber(x.querySelector('.fl').value), hours: +toNumber(x.querySelector('.hr').value) }));
+  // حساب كمية كل طلمبة والإجمالي أثناء الكتابة
+  const calc = () => {
+    const eff = +toNumber(el.efficiency.value);
+    let sum = 0;
+    lines().forEach(l => { const w = r2(l.flow_m3h * l.hours * eff) || 0; sum += w; l.x.querySelector('.wt').textContent = nf(w) + ' م3'; });
+    $('#sumw').textContent = 'إجمالي المياه المرفوعة: ' + nf(sum) + ' م3';
+  };
+  const show = async () => {
+    const sid = +el.station_id.value, month = el.month.value + '-01';
+    old = (await all('pumping')).filter(r => r.station_id == sid && r.month === month);
+    const pumps = DB.assets.filter(a => a.station_id == sid && a.category === 'طلمبة رئيسية');
+    el.efficiency.value = old[0]?.efficiency || DB.stations.find(s => s.id == sid)?.efficiency || .7;
+    $('#pumps').innerHTML = pumps.map(a => { const o = old.find(r => r.asset_id == a.id); return `<div class="bar" data-pump="${a.id}"><b style="min-width:130px">${esc(a.name)}</b><label>التصرف (م3/ساعة)<input class="fl" data-num value="${esc(o?.flow_m3h ?? a.flow_m3h ?? '')}"></label><label>ساعات التشغيل<input class="hr" data-num value="${esc(o?.hours ?? '')}"></label><b class="wt"></b></div>`; }).join('') || 'لا توجد أصول من نوع «طلمبة رئيسية» لهذه المحطة، أضفها من قسم الأصول.';
+    calc();
+  };
+  el.station_id.onchange = show;
+  el.month.onchange = show;
+  f.oninput = calc;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const eff = +toNumber(el.efficiency.value), used = lines().filter(l => l.hours > 0);
+    if (!used.length) return toast('اكتب ساعات التشغيل لطلمبة واحدة على الأقل');
+    if (!(eff > 0 && eff <= 1) || used.some(l => !(l.flow_m3h > 0) || l.hours > 744)) return toast('راجع التصرف والساعات (حتى 744) والكفاءة (من 0 إلى 1)');
+    for (const { x, ...l } of used) {
+      const d = { ...l, station_id: +el.station_id.value, month: el.month.value + '-01', efficiency: eff };
+      CALC.pumping.forEach(([k, , fn]) => d[k] = fn(d));
+      const o = old.find(r => r.asset_id == d.asset_id);
+      await q(o ? sb.from('pumping').update(d).eq('id', o.id) : sb.from('pumping').insert(d));
+    }
+    page('pumping');
+  };
+  f.scrollIntoView();
+}
