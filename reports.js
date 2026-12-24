@@ -9,7 +9,7 @@ const printBar = '<button class="btn" id="pr">🖨️ طباعة / PDF</button>'
 
 async function reports(m) {
   const month = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
-  const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار بالورديات'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['asset', 'تقرير حالة أصل'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
+  const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['asset', 'تقرير حالة أصل'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
   m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
   <details class="pick"><summary id="ps">المحطات: كل المحطات</summary><label><input type="checkbox" id="allst" checked> <b>كل المحطات</b></label><div class="checks">${myStations().map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join('')}</div></details><div id="out"></div>`;
   // تقرير حالة أصل: محطة واحدة ثم أصل من أصولها
@@ -39,7 +39,7 @@ async function reports(m) {
   $('#go').onclick = async () => {
     const k = $('#rk').value, a = $('#ra').value, b = $('#rb').value;
     const ids = [...document.querySelectorAll('.checks input:checked')].map(x => +x.value), list = DB.stations.filter(s => ids.includes(s.id));
-    const names = ['pumping', 'power', 'diesel', 'water_use', 'gen_runs'], D = Object.fromEntries(await Promise.all(names.map(async n => [n, await all(n)])));
+    const names = ['pumping', 'power', 'diesel', 'water_use'], D = Object.fromEntries(await Promise.all(names.map(async n => [n, await all(n)])));
     const of = (n, s) => D[n].filter(r => { const d = (r.month || r.date).slice(0, 7); return r.station_id === s.id && d >= a && d <= b; });
     const period = a === b ? a : `من ${a} إلى ${b}`;
     let h = '';
@@ -54,9 +54,9 @@ async function reports(m) {
     }).join('');
     else if (k === 'diesel') h = list.map(s => {
       const d = of('diesel', s).sort((x, y) => x.month.localeCompare(y.month));
-      return `${printHead()}<h3>بيان برصيد استهلاك السولار لماكينة الديزل: ${esc(s.name)} عن ${period}</h3>` + (d.length ? grid([['رصيد أول المدة', d[0].opening], ['الوارد خلال المدة', total(d, 'received')], ['الإجمالي', r2(+d[0].opening + total(d, 'received'))], ['المستهلك', total(d, 'consumed')], ['الباقي من الرصيد', d.at(-1).closing]]) : '<p>لا يوجد رصيد مسجل.</p>') + sign(s);
+      return `${printHead()}<h3>بيان برصيد استهلاك السولار لماكينة الديزل: ${esc(s.name)} عن ${period}</h3>` + (d.length ? grid([['رصيد أول المدة', d[0].opening], ['الوارد خلال المدة', total(d, 'received')], ['الإجمالي', r2(+d[0].opening + total(d, 'received'))], ['المستهلك', total(d, 'consumed')], ['الباقي من الرصيد', d.at(-1).closing]]) : '<p>لا يوجد رصيد مسجل.</p>') + fuelRates([s]) + sign(s);
     }).join('');
-    else if (k === 'runs') h = list.map(s => `${printHead()}<h3>تقرير استهلاك السولار: ${esc(s.name)} عن ${period}</h3>` + table('gen_runs', of('gen_runs', s)) + sign(s)).join('');
+    else if (k === 'runs') h = list.map(s => `${printHead()}<h3>تقرير استهلاك السولار: ${esc(s.name)} عن ${period}</h3>` + table('diesel', of('diesel', s)) + fuelRates([s]) + sign(s)).join('');
     else if (k === 'feed') h = feedReport(list, s => total(of('pumping', s), 'water'), period);
     else if (k.startsWith('eq:')) h = equipReport(k.slice(3), list) + sign();
     else if (k === 'sum') {
@@ -67,7 +67,7 @@ async function reports(m) {
         const sid = t === 'stations' ? r.id : r.station_id, d = (r.month || r.fault_date || r.request_date || (t === 'archive' && r.date) || '').slice(0, 7);
         return (ids.includes(sid) || (!sid && t === 'archive')) && (!d || (d >= a && d <= b)) && (t !== 'claims' || (r.year >= a.slice(0, 4) && r.year <= b.slice(0, 4)));
       });
-      h = `<h3>${T[t][0]}</h3>` + table(t, rows) + sign();
+      h = `<h3>${T[t][0]}</h3>` + table(t, rows) + (t === 'diesel' ? fuelRates(list) : '') + sign();
     }
     if (h && !['water', 'diesel', 'runs'].includes(k)) h = printHead() + h;
     else h = h.split('<div class="phead">').filter(Boolean).map(x => '<div class="page"><div class="phead">' + x + '</div>').join('');
@@ -94,6 +94,12 @@ function feedReport(list, water, period) {
   const loose = lifts.filter(s => !plantOf(s));
   if (loose.length) h += `<h3>محطات غير مربوطة بمحطة معالجة (حدد «تصب في محطة» من قسم المحطات)</h3>${head}${body(loose)}</table></div>`;
   return h + '<p>وتفضلوا بقبول وافر الاحترام</p>' + sign();
+}
+
+// ----- معدل استهلاك الوقود لماكينات الديزل (من بيانات المولدات في الأصول) -----
+function fuelRates(list) {
+  const rows = list.flatMap(s => DB.assets.filter(a => a.station_id === s.id && a.category === 'مولد').map(a => [s.name, a.name, a.motor_brand, a.fuel_load, a.fuel_noload]));
+  return '<h3>معدل استهلاك الوقود لماكينات الديزل</h3>' + (rows.length ? `<div class="w"><table><tr>${['المحطة', 'المولد', 'ماركة المحرك', 'على الحمل (لتر/ساعة)', 'بدون حمل (لتر/ساعة)'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v ?? 'غير مسجل')).join('')).join('')}</table></div>` : '<p>لا يوجد مولد مسجل في أصول المحطة.</p>');
 }
 
 // ----- حالة أصل: المواصفات والأعطال وتاريخه -----

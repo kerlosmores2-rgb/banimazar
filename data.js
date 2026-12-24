@@ -28,8 +28,7 @@ const T = {
   pumping: ['المياه المرفوعة', F(S + 'asset_id:الطلمبة:as;month:الشهر:month;flow_m3h:التصرف (م3/ساعة):number;hours:ساعات التشغيل:number;efficiency:الكفاءة:number')],
   power: ['الكهرباء', F(S + 'meter_no:رقم العداد;month:الشهر:month;previous:القراءة السابقة (ك.و.س):number;current:القراءة الحالية (ك.و.س):number;price:سعر الكيلو (جنيه):number')],
   claims: ['مطالبات معامل القدرة', F(S + 'year:السنة:number;annual_kwh:الاستهلاك السنوي (ك.و.س):number;annual_value:قيمته (جنيه):number;pf:معامل القدرة الحالي (مثال 0.85):number;claim:قيمة المطالبة (جنيه):number')],
-  gen_runs: ['تشغيل المولد', F(S + 'date:التاريخ:date;shift:الوردية:الأولى|الثانية|الثالثة;time_from:من (ساعة 0-24):number;time_to:إلى (ساعة 0-24):number;load:التشغيل:على الحمل|بدون حمل;rate:معدل الاستهلاك (لتر/ساعة):number;operator:المشغل')],
-  diesel: ['رصيد السولار', F(S + 'month:الشهر:month;opening:رصيد أول الشهر (لتر):number;received:الوارد/المنصرف (لتر):number;received_date:تاريخ الصرف:date;consumed:المستهلك (لتر):number;oil_liters:زيت مستهلك (لتر):number;grease_kg:شحم مستهلك (كجم):number')],
+  diesel: ['رصيد السولار', F(S + 'month:الشهر:month;opening:رصيد أول الشهر (لتر):number;received:الوارد/المنصرف (لتر):number;received_date:تاريخ الصرف:date;consumed:المستهلك (لتر):number;price:سعر لتر السولار (جنيه):number;oil_liters:زيت مستهلك (لتر):number;grease_kg:شحم مستهلك (كجم):number')],
   water_use: ['مياه النظافة', F(S + 'month:الشهر:month;previous:القراءة السابقة (م3):number;current:القراءة الحالية (م3):number;price:سعر المتر (جنيه):number')],
   treatment: ['بيانات المعالجة', F(S + 'month:الشهر:month;treated_m3:المياه المعالجة (م3):number;sludge_m3:كمية الحمأة (م3):number;cl_opening:رصيد الكلور السابق (كجم):number;cl_received:الوارد من الكلور (كجم):number;chlorine_kg:المستهلك من الكلور (كجم):number;cl_price:سعر كجم الكلور (جنيه):number')],
   employees: ['العاملون', F(S + 'code:كود العامل;name:الاسم;phone:رقم التواصل;job:الوظيفة:مدير|مهندس|فني|عامل|كيميائي|سائق;grade:الدرجة الوظيفية;contract:التعاقد:أساسي|متعاقد;state:الحالة:في الخدمة|إجازة;qualification:المؤهل:بكالوريوس هندسة|بكالوريوس علوم|ليسانس|فني تعليم متوسط|دبلوم كهرباء|دبلوم ميكانيكا|دبلوم تبريد وتكييف|دبلوم سيارات|دبلوم زخرفة|دبلوم تشغيل|الإعدادية|الابتدائية|محو أمية')],
@@ -47,6 +46,5 @@ const CALC = {
   power: [['kwh', 'المستهلك (ك.و.س)', r => r2(r.current - r.previous)], ['amount', 'القيمة (جنيه)', r => r2((r.current - r.previous) * (r.price || 0))]],
   water_use: [['qty', 'الاستهلاك (م3)', r => r2(r.current - r.previous)], ['amount', 'القيمة (جنيه)', r => r2((r.current - r.previous) * (r.price || 0))]],
   claims: [['diff', 'فرق المعامل عن 0.92', r => r2(Math.max(0, .92 - r.pf))]],
-  gen_runs: [['run_hours', 'ساعات', r => r2((r.time_to - r.time_from + 24) % 24)], ['liters', 'سولار (لتر)', r => r2((r.time_to - r.time_from + 24) % 24 * (r.rate || 0))]],
-  diesel: [['closing', 'الباقي (لتر)', r => r2(+r.opening + +r.received - r.consumed)]]
+  diesel: [['fuel_cost', 'قيمة السولار المستهلك (جنيه)', r => r2((r.consumed || 0) * (r.price || 0))], ['closing', 'الباقي (لتر)', r => r2(+r.opening + +r.received - r.consumed)]]
 };

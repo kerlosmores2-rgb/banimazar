@@ -17,7 +17,7 @@ const myStations = () => DB.stations.filter(s => ME.role === 'admin' || ME.stati
 // ----- عرض القيم والجداول -----
 const show = (r, c) => c.t === 'st' ? stName(r[c.k]) : c.t === 'as' ? DB.assets.find(a => a.id == r[c.k])?.name : c.t === 'month' ? r[c.k]?.slice(0, 7) : r[c.k];
 const columns = t => [...T[t][1], ...(CALC[t] || []).map(([k, l]) => ({ k, l, t: 'number', sum: 1 }))];
-const SUM = ['total', 'hours', 'received', 'consumed', 'claim', 'value', 'cost', 'kwh', 'water', 'amount', 'qty', 'liters', 'run_hours', 'treated_m3', 'sludge_m3', 'chlorine_kg', 'oil_liters'];
+const SUM = ['fuel_cost', 'cl_cost', 'total', 'hours', 'received', 'consumed', 'claim', 'value', 'cost', 'kwh', 'water', 'amount', 'qty', 'liters', 'run_hours', 'treated_m3', 'sludge_m3', 'chlorine_kg', 'oil_liters'];
 function table(t, rows, actions) {
   if (!rows.length) return '<p>لا توجد بيانات.</p>';
   const cols = columns(t).filter(c => rows.some(r => r[c.k] != null && r[c.k] !== ''));
@@ -31,7 +31,7 @@ function table(t, rows, actions) {
 const options = (list, v, first = 'اختر') => `<option value="">${first}</option>` + list.map(([a, b]) => `<option value="${esc(a)}"${a == v ? ' selected' : ''}>${esc(b)}</option>`).join('');
 const NEED = ['part_name', 'qty', 'email', 'code', 'name', 'kind', 'station_id', 'category', 'month', 'fault_date', 'section', 'item'];
 function input(c, v, t) {
-  const need = NEED.includes(c.k) && !(t === 'archive' && c.k === 'station_id') && !(t === 'employees' && c.k === 'code') ? 'required' : '';
+  const need = NEED.includes(c.k) && !(t === 'assets' && c.k === 'qty') && !(t === 'archive' && c.k === 'station_id') && !(t === 'employees' && c.k === 'code') ? 'required' : '';
   const a = `name="${c.k}" ${need}`;
   let h;
   if (Array.isArray(c.t)) h = `<select ${a}>${options(c.t.map(x => [x, x]), v)}</select>`;
@@ -43,28 +43,30 @@ function input(c, v, t) {
   else h = `<input ${a} type="${c.t}" step="any" value="${esc(c.t === 'month' ? v?.slice(0, 7) : v)}">`;
   return `<label data-f="${c.k}">${c.l}${h}</label>`;
 }
-const price = item => DB.tariffs.filter(x => x.item === item).sort((a, b) => String(b.date).localeCompare(a.date))[0]?.price;
+// خانات السعر لا تظهر في النموذج، وتؤخذ من قسم التعريفات حسب الشهر
+const PRICES = { power: ['price', 'كهرباء'], water_use: ['price', 'مياه'], diesel: ['price', 'سولار'], treatment: ['cl_price', 'كلور'] };
+function priceAt(item, month) {
+  const list = DB.tariffs.filter(x => x.item === item).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  return (list.find(x => !x.date || x.date <= month.slice(0, 7) + '-31') || list[0])?.price ?? null;
+}
 
 // ----- نموذج الإضافة / التعديل -----
 function form(t, row = {}) {
   const box = $('#fm');
-  box.innerHTML = `<form class="f">${T[t][1].map(c => input(c, row[c.k], t)).join('')}<button class="btn">حفظ</button><button type="button" class="btn x">إلغاء</button></form>`;
+  box.innerHTML = `<form class="f">${T[t][1].filter(c => c.k !== PRICES[t]?.[0]).map(c => input(c, row[c.k], t)).join('')}<button class="btn">حفظ</button><button type="button" class="btn x">إلغاء</button></form>`;
   const f = box.firstChild, el = f.elements;
   f.querySelector('.x').onclick = () => box.innerHTML = '';
   // إظهار خانات نوع الأصل المختار فقط
   const fit = () => { if (t !== 'assets') return; const keys = (CATS[el.category.value] || '').split(' '); f.querySelectorAll('[data-f]').forEach(l => l.hidden = !['station_id', 'category', 'name', 'status', 'specs', ...keys].includes(l.dataset.f)); f.querySelectorAll('[hidden]').forEach(l => l.style.display = 'none'); f.querySelectorAll('[data-f]:not([hidden])').forEach(l => l.style.display = ''); };
   fit();
   if (!row.id && el.month) el.month.value = new Date().toISOString().slice(0, 7);
-  if (!row.id && el.cl_price) el.cl_price.value = price('كلور') ?? '';
   // التعبئة التلقائية: السعر، الكفاءة، القراءة والرصيد السابق
-  if (!row.id && el.price && price(t === 'water_use' ? 'مياه' : 'كهرباء') && t !== 'tariffs') el.price.value = price(t === 'water_use' ? 'مياه' : 'كهرباء');
   f.onchange = async e => {
     const n = e.target.name, sid = el.station_id?.value;
     fit();
     if (n === 'station_id' && el.asset_id) el.asset_id.innerHTML = options(DB.assets.filter(a => a.station_id == sid).map(a => [a.id, a.name]));
     if (t === 'pumping' && n === 'station_id') el.efficiency.value = DB.stations.find(s => s.id == sid)?.efficiency || .7;
     if (n === 'asset_id' && el.flow_m3h) el.flow_m3h.value = DB.assets.find(a => a.id == e.target.value)?.flow_m3h ?? '';
-    if (t === 'gen_runs' && ['station_id', 'load'].includes(n)) { const g = DB.assets.find(a => a.station_id == sid && a.category === 'مولد'); el.rate.value = (el.load.value === 'بدون حمل' ? g?.fuel_noload : g?.fuel_load) ?? ''; }
     if (['station_id', 'month', 'meter_no'].includes(n)) await previous();
   };
   // جلب القراءة أو الرصيد السابق من آخر شهر مسجل
@@ -77,10 +79,6 @@ function form(t, row = {}) {
     el[key[0]].value = last?.[key[1]] ?? '';
     el[key[0]].readOnly = last?.[key[1]] != null; // أول مرة فقط يُكتب يدوياً
     if (el.meter_no && !el.meter_no.value && last) el.meter_no.value = last.meter_no;
-    if (t === 'diesel') {
-      const used = r2((await all('gen_runs')).filter(r => r.station_id == sid && r.date.startsWith(el.month.value)).reduce((s, r) => s + +r.liters, 0));
-      if (used) el.consumed.value = used;
-    }
   }
   f.onsubmit = async e => {
     e.preventDefault();
@@ -92,11 +90,17 @@ function form(t, row = {}) {
         else { const path = Date.now() + '.' + file.name.split('.').pop(); await q(sb.storage.from('archive').upload(path, file)); d[c.k] = path; }
         continue;
       }
+      if (c.k === PRICES[t]?.[0]) continue;
       const v = el[c.k].value;
       d[c.k] = v === '' ? null : c.t === 'month' ? v + '-01' : ['number', 'st', 'as'].includes(c.t) ? +v : v; // المحطة والأصل أرقام
     }
     if (t === 'assets') { const keys = ['station_id', 'category', 'name', 'status', 'specs', ...(CATS[d.category] || '').split(' ')]; Object.keys(d).forEach(k => { if (!keys.includes(k)) d[k] = null; }); }
     if (['power', 'water_use'].includes(t) && d.current < d.previous) return toast('القراءة الحالية أقل من السابقة');
+    if (PRICES[t]) {
+      const [field, item] = PRICES[t];
+      d[field] = row[field] || priceAt(item, d.month);
+      if (d[field] == null) toast('لا يوجد سعر «' + item + '» في التعريفات، سجله ثم عدّل هذا السجل');
+    }
     (CALC[t] || []).forEach(([k, , fn]) => d[k] = fn(d));
     await q(row.id ? sb.from(t).update(d).eq('id', row.id) : sb.from(t).insert(d));
     page(t);
@@ -107,7 +111,7 @@ function form(t, row = {}) {
 // ----- صفحة أي قسم -----
 const NAMES = { home: 'الرئيسية', reports: 'التقارير', inspect: 'تقارير المرور' };
 const label = k => NAMES[k] || T[k][0];
-const INSIDE = { stations: '🏭', assets: '⚙️', faults: '🔧', parts: '🔩', inspect: '📋', pumping: '💧', power: '⚡', claims: '⚠️', gen_runs: '🔌', diesel: '🛢️', water_use: '🚰', treatment: '🧪', employees: '👷', tariffs: '💰' };
+const INSIDE = { stations: '🏭', assets: '⚙️', faults: '🔧', parts: '🔩', inspect: '📋', pumping: '💧', power: '⚡', claims: '⚠️', diesel: '🛢️', water_use: '🚰', treatment: '🧪', employees: '👷', tariffs: '💰' };
 function tabs(p) {
   const group = p === 'buildings' ? 'assets' : p, side = group in INSIDE ? 'stations' : p;
   $('#tabs').innerHTML = group === 'assets' ? `<div class="bar"><button class="btn ${p === 'assets' ? '' : 'o'}" data-p="assets">الأصول</button><button class="btn ${p === 'buildings' ? '' : 'o'}" data-p="buildings">المباني</button></div>` : '';
