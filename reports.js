@@ -9,7 +9,7 @@ const printBar = '<button class="btn" id="pr">🖨️ طباعة / PDF</button>'
 
 async function reports(m) {
   const month = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
-  const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['asset', 'تقرير حالة أصل'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
+  const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['asset', 'تقرير حالة أصل'], ['down', 'تقرير الأصول المعطلة والمتوقفة'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
   m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
   <details class="pick"><summary id="ps">المحطات: كل المحطات</summary><label><input type="checkbox" id="allst" checked> <b>كل المحطات</b></label><div class="checks">${myStations().map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join('')}</div></details><div id="out"></div>`;
   // تقرير حالة أصل: محطة واحدة ثم أصل من أصولها
@@ -44,6 +44,7 @@ async function reports(m) {
     const period = a === b ? a : `من ${a} إلى ${b}`;
     let h = '';
     if (k === 'asset') h = await assetReport(+$('#as').value);
+    else if (k === 'down') h = await downReport(list) + sign();
     else if (k === 'water') h = list.map(s => {
       const w = of('pumping', s), p = of('power', s), d = of('diesel', s), u = of('water_use', s).sort((x, y) => x.month.localeCompare(y.month));
       const pumps = DB.assets.filter(x => x.station_id === s.id && x.category === 'طلمبة رئيسية');
@@ -121,26 +122,72 @@ function equipReport(kind, list) {
   return `<h3>تقرير ${kind === 'محول' ? 'المحولات' : kind === 'مولد' ? 'المولدات' : kind === 'طلمبات' ? 'الطلمبات' : 'أجهزة الألترا سونيك'} (العدد: ${rows.length})</h3><div class="w"><table><tr>${cols.map(c => '<th>' + c.l).join('')}${rows.map(r => '<tr>' + cols.map(c => '<td>' + esc(show(r, c))).join('')).join('')}</table></div>`;
 }
 
-// ----- تقرير المرور: يجلب أصول المحطة تلقائياً وينتظر حالتها -----
+// ----- تقارير المرور: إضافة وتعديل وحذف وبحث -----
 async function inspect(m) {
-  const old = await all('inspections');
-  m.innerHTML = `<form class="f"><label>المحطة<select name="station_id" required>${options(myStations().map(s => [s.id, s.name]))}</select></label><label>تاريخ المرور<input type="date" name="date" required></label><label>المتابع<input name="inspector"></label><label>موعد المرور القادم<input type="date" name="next"></label><label style="grid-column:1/-1">ملاحظات عامة<textarea name="notes"></textarea></label><div id="items" style="grid-column:1/-1"></div>${can('add') ? '<button class="btn">حفظ التقرير</button>' : ''}</form><div class="bar">${printBar}</div><h3 class="noprint">التقارير السابقة</h3><div id="old" class="noprint"></div><div id="view"></div>`;
-  const f = m.querySelector('form'), mine = myStations().map(s => s.id), rows = old.filter(r => mine.includes(r.station_id)).reverse();
+  const mine = myStations().map(s => s.id);
+  const rows = (await all('inspections')).filter(r => mine.includes(r.station_id)).sort((a, b) => String(b.date).localeCompare(a.date));
+  const items = r => JSON.parse(r.items || '[]');
+  m.innerHTML = `<div class="bar">${can('add') ? '<button class="btn" id="new">➕ تقرير مرور جديد</button>' : ''}<select id="fs">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select><input id="find" placeholder="بحث بالتاريخ أو المتابع أو الأصل أو الملاحظات...">${printBar}</div><div id="fm" class="noprint"></div><div id="list" class="noprint"></div><div id="view"></div>`;
   $('#pr').onclick = () => printReport('#view');
-  f.elements.station_id.onchange = e => $('#items').innerHTML = DB.assets.filter(a => a.station_id == e.target.value).map(a => `<div class="bar" data-n="${esc(a.name)}" data-c="${esc(a.category)}"><b style="min-width:150px">${esc(a.name)} (${esc(a.category)})</b><select>${['يعمل', 'لا يعمل'].map(x => `<option${a.status === 'متوقف' && x === 'لا يعمل' ? ' selected' : ''}>${x}</option>`).join('')}</select><input placeholder="الوصف"><input placeholder="ملاحظات"></div>`).join('') || 'لا توجد أصول مسجلة لهذه المحطة.';
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const d = Object.fromEntries(new FormData(f)); d.next = d.next || null; d.station_id = +d.station_id;
-    d.items = JSON.stringify([...f.querySelectorAll('[data-n]')].map(x => [x.dataset.n, x.dataset.c, ...[...x.querySelectorAll('select,input')].map(i => i.value)]));
-    await q(sb.from('inspections').insert(d)); page('inspect');
+  const draw = () => {
+    const sid = $('#fs').value, w = $('#find').value.trim();
+    const found = rows.filter(r => (!sid || r.station_id == sid) && (!w || [r.date, r.inspector, r.notes, r.next, stName(r.station_id), items(r).flat().join(' ')].join(' ').includes(w)));
+    $('#list').innerHTML = found.length ? `<div class="w"><table><tr><th>المحطة<th>تاريخ المرور<th>المتابع<th>أصول لا تعمل<th>المرور القادم<th class="act">إجراء</tr>${found.map(r => `<tr><td>${esc(stName(r.station_id))}<td>${esc(r.date)}<td>${esc(r.inspector)}<td>${items(r).filter(i => i[2] === 'لا يعمل').length}<td>${esc(r.next)}<td class="act"><button class="btn o" data-v="${r.id}">عرض</button> ${can('edit') ? `<button class="btn" data-e="${r.id}">تعديل</button> ` : ''}${can('delete') ? `<button class="btn x" data-d="${r.id}">حذف</button>` : ''}`).join('')}</table></div>` : '<p>لا توجد تقارير.</p>';
   };
-  $('#old').innerHTML = rows.map(r => `<button class="btn" data-id="${r.id}">${esc(r.date)}، ${esc(stName(r.station_id))}</button> `).join('') || '<p>لا توجد تقارير.</p>';
-  $('#old').onclick = e => {
-    const r = rows.find(x => x.id == e.target.dataset.id); if (!r) return;
-    f.style.display = 'none';
-    $('#view').innerHTML = printHead() + `<h3>تقرير مرور: ${esc(stName(r.station_id))} بتاريخ ${esc(r.date)}</h3><div class="w"><table><tr><th>الأصل<th>النوع<th>الحالة<th>الوصف<th>ملاحظات${JSON.parse(r.items || '[]').map(i => '<tr>' + i.map(v => '<td>' + esc(v)).join('')).join('')}</table></div>` + grid([['المتابع', r.inspector], ['ملاحظات عامة', r.notes], ['المرور القادم', r.next]]) + sign();
+  $('#fs').oninput = $('#find').oninput = draw;
+  draw();
+  const open = (row = {}) => {
+    $('#view').innerHTML = '';
+    $('#fm').innerHTML = `<form class="f"><label>المحطة<select name="station_id" required>${options(myStations().map(s => [s.id, s.name]), row.station_id)}</select></label><label>تاريخ المرور<input type="date" name="date" required value="${esc(row.date || new Date().toISOString().slice(0, 10))}"></label><label>المتابع<input name="inspector" value="${esc(row.inspector)}"></label><label>موعد المرور القادم<input type="date" name="next" value="${esc(row.next)}"></label><label style="grid-column:1/-1">ملاحظات عامة<textarea name="notes">${esc(row.notes)}</textarea></label><div id="items" style="grid-column:1/-1"></div><button class="btn">${row.id ? 'حفظ التعديل' : 'حفظ التقرير'}</button><button type="button" class="btn x" id="no">إلغاء</button></form>`;
+    const f = $('#fm form');
+    // أصول المحطة: المحفوظ في التقرير أولاً، وإلا حالة الأصل الحالية
+    const fill = () => {
+      const sid = +f.elements.station_id.value, saved = sid === row.station_id ? items(row) : [];
+      const assets = DB.assets.filter(a => a.station_id === sid).map(a => saved.find(i => i[0] === a.name && i[1] === a.category) || [a.name, a.category, a.status === 'متوقف' ? 'لا يعمل' : 'يعمل', '', '']);
+      const extra = saved.filter(i => !assets.includes(i));
+      $('#items').innerHTML = [...assets, ...extra].map(i => `<div class="bar" data-n="${esc(i[0])}" data-c="${esc(i[1])}"><b style="min-width:150px">${esc(i[0])} (${esc(i[1])})</b><select>${['يعمل', 'لا يعمل'].map(x => `<option${i[2] === x ? ' selected' : ''}>${x}</option>`).join('')}</select><input placeholder="الوصف" value="${esc(i[3])}"><input placeholder="ملاحظات" value="${esc(i[4])}"></div>`).join('') || (sid ? 'لا توجد أصول مسجلة لهذه المحطة.' : '');
+    };
+    f.elements.station_id.onchange = fill;
+    fill();
+    $('#no').onclick = () => $('#fm').innerHTML = '';
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const el = f.elements, d = { station_id: +el.station_id.value, date: el.date.value, inspector: el.inspector.value, next: el.next.value || null, notes: el.notes.value };
+      d.items = JSON.stringify([...f.querySelectorAll('[data-n]')].map(x => [x.dataset.n, x.dataset.c, ...[...x.querySelectorAll('select,input')].map(i => i.value)]));
+      await q(row.id ? sb.from('inspections').update(d).eq('id', row.id) : sb.from('inspections').insert(d));
+      page('inspect');
+    };
+    f.scrollIntoView();
+  };
+  if ($('#new')) $('#new').onclick = () => open();
+  let armed;
+  $('#list').onclick = async e => {
+    const { v, e: ed, d } = e.target.dataset, r = rows.find(x => x.id == (v || ed || d));
+    if (!r) return;
+    if (ed) return open(r);
+    if (d) { if (armed !== d) { armed = d; e.target.textContent = 'تأكيد الحذف'; return; } await q(sb.from('inspections').delete().eq('id', d)); return page('inspect'); }
+    $('#fm').innerHTML = '';
+    $('#view').innerHTML = printHead() + `<h3>تقرير مرور: ${esc(stName(r.station_id))} بتاريخ ${esc(r.date)}</h3><div class="w"><table><tr><th>الأصل<th>النوع<th>الحالة<th>الوصف<th>ملاحظات${items(r).map(i => '<tr>' + i.map(c => '<td>' + esc(c)).join('')).join('')}</table></div>` + grid([['المتابع', r.inspector], ['ملاحظات عامة', r.notes], ['المرور القادم', r.next]]) + sign();
+    $('#view').scrollIntoView();
   };
 }
+
+// ----- الأصول المعطلة والمتوقفة مع كل بيانات أعطالها وصيانتها -----
+async function downReport(list) {
+  const faults = await all('faults'), open = f => !f.repair_date;
+  const cols = T.faults[1].filter(c => !['station_id', 'asset_id'].includes(c.k));
+  const detail = fs => fs.length ? `<div class="w"><table><tr>${cols.map(c => '<th>' + c.l).join('')}${fs.sort((a, b) => String(b.fault_date).localeCompare(a.fault_date)).map(f => '<tr>' + cols.map(c => '<td>' + esc(f[c.k] ?? (c.k === 'repair_date' ? 'العطل قائم' : ''))).join('')).join('')}</table></div>` : '<p>لم يسجل سبب التوقف في قسم الأعطال والصيانة.</p>';
+  let count = 0;
+  const h = list.map(s => {
+    const down = DB.assets.filter(a => a.station_id === s.id && ((a.status && a.status !== 'يعمل') || faults.some(f => f.asset_id === a.id && open(f))));
+    const loose = faults.filter(f => f.station_id === s.id && !f.asset_id && open(f));
+    if (!down.length && !loose.length) return '';
+    count += down.length;
+    return `<h3>${esc(s.name)} (كود ${esc(s.code)})</h3>` + down.map(a => `<p><b>${esc(a.name)}</b> - ${esc(a.category)} - الحالة: ${esc(a.status)}</p>` + detail(faults.filter(f => f.asset_id === a.id))).join('') + (loose.length ? '<p><b>أعطال قائمة غير مرتبطة بأصل محدد</b></p>' + detail(loose) : '');
+  }).join('');
+  return `<h3>تقرير الأصول المعطلة والمتوقفة (عدد الأصول: ${count})</h3>` + (h || '<p>لا توجد أصول معطلة أو متوقفة في المحطات المختارة.</p>');
+}
+
 // ----- حفظ الملفات والطباعة -----
 // داخل صفحة الديمو يمنع المتصفح الطباعة والتنزيل المباشر، فنستخدم خدمة التنزيل الخاصة بها
 const inDemo = () => !!window.claude?.use;
