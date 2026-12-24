@@ -1275,3 +1275,11 @@ html{margin:0;padding:0}body{margin:0!important;min-height:0!important;padding:1
 @media print{body{padding:5mm!important}
 .container,.main-layout,.content,#pageContent,#out,#view,.page,.w{margin:0!important;padding:0!important;max-width:none!important;width:100%!important;border:0!important;box-shadow:none!important;background:none!important;min-height:0!important;gap:0!important;display:block!important}
 .phead{margin:0 0 6px;padding-bottom:4px}.phead img{height:65px}h3{margin:6px 0}th,td{padding:3px 5px}.sig{margin-top:25px}}
+
+/* طباعة الجداول العريضة كاملة: بدون شريط تمرير، وبالعرض (Landscape) إذا زادت عن 9 أعمدة */
+@media print{
+.w{overflow:visible!important}table{width:100%!important;table-layout:auto;background:none}
+th,td{white-space:normal!important;word-break:normal;overflow-wrap:break-word;font-size:10px!important;padding:2px 3px!important;min-width:0}
+.w:has(th:nth-child(13)) th,.w:has(th:nth-child(13)) td{font-size:7.5px!important;padding:2px 1px!important}
+body:has(th:nth-child(10)){page:wide}}
+@page wide{size:A4 landscape;margin:0}
