@@ -7,10 +7,38 @@ const grid = rows => `<div class="w"><table>${rows.map(([a, b]) => `<tr><th>${a}
 const total = (rows, k) => r2(rows.reduce((s, r) => s + +(r[k] || 0), 0));
 const printBar = '<button class="btn" id="pr">🖨️ طباعة / PDF</button>';
 
+// عناوين التقارير الواضحة (تظهر في القائمة وفي رأس التقرير المطبوع)
+const TITLES = {
+  water: 'بيان كمية مياه الصرف الصحي المرفوعة وتكلفتها لكل محطة',
+  diesel: 'بيان رصيد السولار لماكينات الديزل (السابق والوارد والمستهلك والمتبقي)',
+  runs: 'تقرير استهلاك السولار لماكينات الديزل ومعدلات الاستهلاك',
+  feed: 'البيان المجمع لكمية مياه الصرف المرفوعة والواردة لمحطات المعالجة',
+  sum: 'البيان المجمع لاستهلاك المحطات من الكهرباء والسولار ومياه النظافة',
+  asset: 'تقرير حالة أصل (المواصفات الفنية وسجل الأعطال والصيانة)',
+  down: 'تقرير الأصول المعطلة والمتوقفة وأسباب التوقف والإجراءات المتخذة',
+  'eq:محول': 'تقرير البيانات الفنية للمحولات الكهربائية بالمحطات',
+  'eq:مولد': 'تقرير البيانات الفنية لمولدات الديزل بالمحطات',
+  'eq:طلمبات': 'تقرير البيانات الفنية للطلمبات بالمحطات',
+  'eq:جهاز ألترا سونيك': 'تقرير أجهزة قياس الألترا سونيك بالمحطات وحالتها',
+  't:pumping': 'تقرير ساعات تشغيل الطلمبات وكميات مياه الصرف المرفوعة',
+  't:power': 'تقرير استهلاك الطاقة الكهربائية وقراءات العدادات وقيمتها',
+  't:water_use': 'تقرير استهلاك مياه الشرب النظيفة بالمحطات وقراءات العدادات',
+  't:diesel': 'تقرير الحركة الشهرية للسولار وقيمته',
+  't:faults': 'تقرير أعطال الأصول وأعمال الصيانة والإصلاح',
+  't:parts': 'تقرير قطع الغيار المطلوبة للمحطات وحالة توريدها',
+  't:claims': 'تقرير مطالبات غرامة معامل القدرة الكهربائية',
+  't:treatment': 'تقرير التشغيل الشهري لمحطات المعالجة (المياه المعالجة والحمأة والكلور)',
+  't:assets': 'سجل الأصول الثابتة بالمحطات ومواصفاتها الفنية',
+  't:stations': 'بيان البيانات الأساسية لمحطات الصرف الصحي',
+  't:buildings': 'بيان مباني المحطات ومساحاتها',
+  't:employees': 'بيان العاملين بالمحطات ووظائفهم ومؤهلاتهم',
+  't:archive': 'تقرير أرشيف المستندات والمكاتبات وفواتير الكهرباء'
+};
+
 async function reports(m) {
   const month = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
   const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['asset', 'تقرير حالة أصل'], ['down', 'تقرير الأصول المعطلة والمتوقفة'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
-  m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
+  m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${TITLES[a] || b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
   <details class="pick"><summary id="ps">المحطات: كل المحطات</summary><label><input type="checkbox" id="allst" checked> <b>كل المحطات</b></label><div class="checks">${myStations().map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join('')}</div></details><div id="out"></div>`;
   // تقرير حالة أصل: محطة واحدة ثم أصل من أصولها
   const assetPick = () => {
@@ -62,13 +90,14 @@ async function reports(m) {
     else if (k.startsWith('eq:')) h = equipReport(k.slice(3), list) + sign();
     else if (k === 'sum') {
       const rows = list.map(s => [s.code, s.name, s.kind, total(of('pumping', s), 'water'), total(of('power', s), 'kwh'), total(of('power', s), 'amount'), total(of('diesel', s), 'consumed'), total(of('water_use', s), 'qty')]);
-      h = `<h3>البيان المجمع للمحطات عن ${period}</h3><div class="w"><table><tr>${['الكود', 'المحطة', 'النوع', 'المياه المرفوعة م3', 'الكهرباء ك.و.س', 'قيمتها ج', 'السولار لتر', 'مياه النظافة م3'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v)).join('')).join('')}<tr><th>الإجمالي<th><th>${[3, 4, 5, 6, 7].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
+      h = `<h3>${TITLES.sum} عن ${period}</h3><div class="w"><table><tr>${['الكود', 'المحطة', 'النوع', 'المياه المرفوعة م3', 'الكهرباء ك.و.س', 'قيمتها ج', 'السولار لتر', 'مياه النظافة م3'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v)).join('')).join('')}<tr><th>الإجمالي<th><th>${[3, 4, 5, 6, 7].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
     } else {
       const t = k.slice(2), rows = (await all(t)).filter(r => {
         const sid = t === 'stations' ? r.id : r.station_id, d = (r.month || r.fault_date || r.request_date || (t === 'archive' && r.date) || '').slice(0, 7);
         return (ids.includes(sid) || (!sid && t === 'archive')) && (!d || (d >= a && d <= b)) && (t !== 'claims' || (r.year >= a.slice(0, 4) && r.year <= b.slice(0, 4)));
       });
-      h = `<h3>${T[t][0]}</h3>` + table(t, rows) + (t === 'diesel' ? fuelRates(list) : '') + sign();
+      const timed = !['assets', 'stations', 'buildings', 'employees'].includes(t);
+      h = `<h3>${TITLES[k]}${timed ? ' عن ' + period : ''}</h3>` + table(t, rows) + (t === 'diesel' ? fuelRates(list) : '') + sign();
     }
     if (h && !['water', 'diesel', 'runs'].includes(k)) h = printHead() + h;
     else h = h.split('<div class="phead">').filter(Boolean).map(x => '<div class="page"><div class="phead">' + x + '</div>').join('');
@@ -119,7 +148,7 @@ function equipReport(kind, list) {
   const rows = list.flatMap(s => DB.assets.filter(a => a.station_id === s.id && match(a)).map(a => ({ ...a, code: s.code })));
   const cols = [{ k: 'code', l: 'كود المحطة' }, ...T.assets[1]].filter(c => rows.some(r => r[c.k] != null && r[c.k] !== ''));
   if (!rows.length) return '<p>لا توجد أصول من هذا النوع في المحطات المختارة.</p>';
-  return `<h3>تقرير ${kind === 'محول' ? 'المحولات' : kind === 'مولد' ? 'المولدات' : kind === 'طلمبات' ? 'الطلمبات' : 'أجهزة الألترا سونيك'} (العدد: ${rows.length})</h3><div class="w"><table><tr>${cols.map(c => '<th>' + c.l).join('')}${rows.map(r => '<tr>' + cols.map(c => '<td>' + esc(show(r, c))).join('')).join('')}</table></div>`;
+  return `<h3>${TITLES['eq:' + kind]} (العدد: ${rows.length})</h3><div class="w"><table><tr>${cols.map(c => '<th>' + c.l).join('')}${rows.map(r => '<tr>' + cols.map(c => '<td>' + esc(show(r, c))).join('')).join('')}</table></div>`;
 }
 
 // ----- تقارير المرور: إضافة وتعديل وحذف وبحث -----
@@ -185,7 +214,7 @@ async function downReport(list) {
     count += down.length;
     return `<h3>${esc(s.name)} (كود ${esc(s.code)})</h3>` + down.map(a => `<p><b>${esc(a.name)}</b> - ${esc(a.category)} - الحالة: ${esc(a.status)}</p>` + detail(faults.filter(f => f.asset_id === a.id))).join('') + (loose.length ? '<p><b>أعطال قائمة غير مرتبطة بأصل محدد</b></p>' + detail(loose) : '');
   }).join('');
-  return `<h3>تقرير الأصول المعطلة والمتوقفة (عدد الأصول: ${count})</h3>` + (h || '<p>لا توجد أصول معطلة أو متوقفة في المحطات المختارة.</p>');
+  return `<h3>${TITLES.down} (عدد الأصول: ${count})</h3>` + (h || '<p>لا توجد أصول معطلة أو متوقفة في المحطات المختارة.</p>');
 }
 
 // ----- حفظ الملفات والطباعة -----

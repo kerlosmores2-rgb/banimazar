@@ -1283,3 +1283,4 @@ th,td{white-space:normal!important;word-break:normal;overflow-wrap:break-word;fo
 .w:has(th:nth-child(13)) th,.w:has(th:nth-child(13)) td{font-size:7.5px!important;padding:2px 1px!important}
 body:has(th:nth-child(10)){page:wide}}
 @page wide{size:A4 landscape;margin:0}
+.bar label:has(#rk){flex:1 1 100%;grid-column:1/-1}
