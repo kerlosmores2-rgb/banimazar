@@ -91,6 +91,7 @@ function form(t, row = {}) {
     if (t === 'pumping' && n === 'station_id') el.efficiency.value = DB.stations.find(s => s.id == sid)?.efficiency || .7;
     if (n === 'asset_id' && el.flow_m3h) el.flow_m3h.value = DB.assets.find(a => a.id == e.target.value)?.flow_m3h ?? '';
     if (['station_id', 'month', 'meter_no'].includes(n)) await previous();
+    live();
   };
   // جلب القراءة أو الرصيد السابق من آخر شهر مسجل
   async function previous() {
@@ -103,18 +104,33 @@ function form(t, row = {}) {
     el[key[0]].readOnly = last?.[key[1]] != null; // أول مرة فقط يُكتب يدوياً
     if (el.meter_no && !el.meter_no.value && last) el.meter_no.value = last.meter_no;
   }
+  // ملاحظة: نقرأ الخانات بـ namedItem لأن أسماء مثل item محجوزة في المتصفح
+  const ctl = k => el.namedItem(k);
+  // الخانات المحسوبة تظهر أثناء الإدخال (الرصيد المتبقي، الاستهلاك، القيمة)
+  function live() {
+    if (!CALC[t]) return;
+    const d = {};
+    T[t][1].forEach(c => { const x = ctl(c.k); if (x && c.t !== 'file') d[c.k] = c.t === 'number' ? +toNumber(x.value) : x.value; });
+    if (PRICES[t]) { const [field, item] = PRICES[t]; d[field] = row[field] || priceAt(item, String(d.month || '')) || 0; }
+    CALC[t].forEach(([k, , fn]) => { const out = f.querySelector(`[data-calc="${k}"]`); if (out) out.value = nf(d[k] = fn(d)); });
+  }
+  if (CALC[t]) {
+    f.querySelector('.x').previousElementSibling.insertAdjacentHTML('beforebegin', CALC[t].map(([k, l]) => `<label>${l}<input data-calc="${k}" readonly tabindex="-1" style="background:#cfeef3;font-weight:bold"></label>`).join(''));
+    f.oninput = live;
+    live();
+  }
   f.onsubmit = async e => {
     e.preventDefault();
     const d = {};
     for (const c of T[t][1]) {
       if (c.t === 'file') {
-        const file = el[c.k].files[0]; if (!file) continue;
+        const file = ctl(c.k).files[0]; if (!file) continue;
         if (OFFLINE) d[c.k] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
         else { const path = Date.now() + '.' + file.name.split('.').pop(); await q(sb.storage.from('archive').upload(path, file)); d[c.k] = path; }
         continue;
       }
       if (c.k === PRICES[t]?.[0] || c.t === 'auto') continue;
-      const v = el[c.k].value;
+      const v = ctl(c.k).value;
       d[c.k] = v === '' ? null : c.t === 'month' ? v + '-01' : ['number', 'st', 'as'].includes(c.t) ? +v : v; // المحطة والأصل أرقام
     }
     if (t === 'assets') { const keys = ['station_id', 'category', 'name', 'status', 'specs', ...(CATS[d.category] || '').split(' ')]; Object.keys(d).forEach(k => { if (!keys.includes(k)) d[k] = null; }); }
