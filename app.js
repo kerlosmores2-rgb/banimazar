@@ -7,7 +7,10 @@ let ME = {}, DB = { stations: [], assets: [], tariffs: [] };
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const nf = v => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 function toast(s) { const d = document.createElement('div'); d.textContent = s; d.style.cssText = 'position:fixed;bottom:15px;left:15px;right:15px;background:#c0392b;color:#fff;padding:10px;border-radius:8px;z-index:2000'; document.body.append(d); setTimeout(() => d.remove(), 4000); }
-async function q(p) { const { data, error } = await p; if (error) { toast('تعذر التنفيذ: ' + error.message); throw error; } return data; }
+async function q(p) { const { data, error } = await p;
+  // انتهت جلسة الدخول: نمسحها من الجهاز ونعرض صفحة الدخول من جديد
+  if (error && !OFFLINE && /JWT/i.test(error.message)) { await sb.auth.signOut({ scope: 'local' }); location.reload(); }
+  if (error) { toast('تعذر التنفيذ: ' + error.message); throw error; } return data; }
 async function all(t) { let out = [], a = 0, d; do { d = await q(sb.from(t).select('*').order('id').range(a, a + 999)); out = out.concat(d); a += 1000; } while (d.length === 1000); return PRICES[t] ? out.map(r => withPrice(t, r)) : out; }
 function withPrice(t, r) {
   const [field, item] = PRICES[t];
