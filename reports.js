@@ -78,8 +78,12 @@ async function reports(m) {
       const pumps = DB.assets.filter(x => x.station_id === s.id && x.category === 'طلمبة رئيسية');
       return `${printHead()}<h3>نموذج بيان بكمية المياه وتكلفة مباشرة لمياه الصرف المرفوعة: ${esc(s.name)} عن ${period}</h3>` + grid([
         ['كود المحطة', s.code], ['نوع المحطة', s.kind], ['اسم المحطة', s.name], ['الطاقة التصميمية (م3/س)', s.design_capacity], ['عدد الطلمبات', s.pumps_count ?? pumps.length], ['تصرف الطلمبات (م3/س)', pumps.map(x => x.name + ': ' + x.flow_m3h).join('، ')],
-        ['ساعات التشغيل', total(w, 'hours')], ['كمية المياه المرفوعة (م3)', total(w, 'water')], ['كمية الكهرباء (ك.و.س)', total(p, 'kwh')], ['قيمة الكهرباء (جنيه)', total(p, 'amount')], ['اسم المصب', s.outfall], ['نطاق الخدمة', s.service_area],
-        ['السولار المستهلك (لتر)', total(d, 'consumed')], ['عداد المياه: السابقة', u[0]?.previous], ['عداد المياه: الحالية', u.at(-1)?.current], ['فرق القراءة (م3)', total(u, 'qty')]]) + sign(s);
+        ['ساعات التشغيل', total(w, 'hours')], ['كمية المياه المرفوعة (م3)', total(w, 'water')], ['اسم المصب', s.outfall], ['نطاق الخدمة', s.service_area],
+        
+        // آخر ست خانات: المستهلك وقيمته للكهرباء والسولار ومياه النظافة
+        ['الكهرباء المستهلكة (كيلووات ساعة)', nf(total(p, 'kwh'))], ['قيمة الكهرباء (جنيه)', nf(total(p, 'amount'))],
+        ['السولار المستهلك (لتر)', nf(total(d, 'consumed'))], ['قيمة السولار (جنيه)', nf(total(d, 'fuel_cost'))],
+        ['مياه النظافة المستهلكة (م3)', nf(total(u, 'qty'))], ['قيمة مياه النظافة (جنيه)', nf(total(u, 'amount'))]]) + sign(s);
     }).join('');
     else if (k === 'diesel') h = list.map(s => {
       const d = of('diesel', s).sort((x, y) => x.month.localeCompare(y.month));
