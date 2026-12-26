@@ -172,7 +172,7 @@ async function page(p) {
   const rows = await all(p);
   if (p === 'archive') await signFiles(rows);
   const mine = myStations().map(s => s.id);
-  const sections = p === 'archive' ? T.archive[1][0].t : null;
+  const sections = p === 'archive' ? T.archive[1].find(c => c.k === 'section').t : null; // بالاسم وليس بالترتيب
   m.innerHTML = `<div class="bar">${can('add') && p !== 'profiles' ? '<button class="btn" id="add">➕ إضافة</button>' : ''}<select id="fs">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select>${sections ? `<select id="sec">${options(sections.map(x => [x, x]), '', 'كل الأبواب')}</select>` : ''}<input id="find" placeholder="بحث..."></div><div id="fm"></div><div id="list"></div>`;
   const draw = () => {
     const s = $('#fs').value, c = $('#sec')?.value, w = $('#find').value.trim();
