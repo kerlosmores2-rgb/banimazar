@@ -79,7 +79,7 @@ async function reports(m) {
       return `${printHead()}<h3>نموذج بيان بكمية المياه وتكلفة مباشرة لمياه الصرف المرفوعة: ${esc(s.name)} عن ${period}</h3>` + grid([
         ['كود المحطة', s.code], ['نوع المحطة', s.kind], ['اسم المحطة', s.name], ['الطاقة التصميمية (م3/س)', s.design_capacity], ['عدد الطلمبات', s.pumps_count ?? pumps.length], ['تصرف الطلمبات (م3/س)', pumps.map(x => x.name + ': ' + x.flow_m3h).join('، ')],
         ['ساعات التشغيل', total(w, 'hours')], ['كمية المياه المرفوعة (م3)', total(w, 'water')], ['كمية الكهرباء (ك.و.س)', total(p, 'kwh')], ['قيمة الكهرباء (جنيه)', total(p, 'amount')], ['اسم المصب', s.outfall], ['نطاق الخدمة', s.service_area],
-        ['السولار المستهلك (لتر)', total(d, 'consumed')], ['عداد المياه: السابقة', u[0]?.previous], ['عداد المياه: الحالية', u.at(-1)?.current], ['فرق القراءة (م3)', total(u, 'qty')]]) + '<h3>تفاصيل تشغيل الطلمبات</h3>' + table('pumping', w) + sign(s);
+        ['السولار المستهلك (لتر)', total(d, 'consumed')], ['عداد المياه: السابقة', u[0]?.previous], ['عداد المياه: الحالية', u.at(-1)?.current], ['فرق القراءة (م3)', total(u, 'qty')]]) + sign(s);
     }).join('');
     else if (k === 'diesel') h = list.map(s => {
       const d = of('diesel', s).sort((x, y) => x.month.localeCompare(y.month));
@@ -96,6 +96,7 @@ async function reports(m) {
         const sid = t === 'stations' ? r.id : r.station_id, d = (r.month || r.fault_date || r.request_date || (t === 'archive' && r.date) || '').slice(0, 7);
         return (ids.includes(sid) || (!sid && t === 'archive')) && (!d || (d >= a && d <= b)) && (t !== 'claims' || (r.year >= a.slice(0, 4) && r.year <= b.slice(0, 4)));
       });
+      if (t === 'archive') await signFiles(rows);
       const timed = !['assets', 'stations', 'buildings', 'employees'].includes(t);
       h = `<h3>${TITLES[k]}${timed ? ' عن ' + period : ''}</h3>` + table(t, rows) + (t === 'diesel' ? fuelRates(list) : '') + sign();
     }

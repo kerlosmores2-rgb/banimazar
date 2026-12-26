@@ -14,6 +14,15 @@ function localClient() {
   };
   let DB; try { DB = JSON.parse(localStorage.bm2); } catch {} DB = DB || seed;
   Object.values(DB).flat().forEach(r => ['station_id', 'asset_id', 'parent_id'].forEach(k => { if (r[k]) r[k] = +r[k]; }));
+  // ترقيم مستندات الأرشيف (أونلاين تقوم به قاعدة البيانات)
+  const CODES = { 'مستندات المحطات': 'مح', 'وارد من الشركة': 'وش', 'صادر للشركة (رد)': 'صش', 'وارد من جهات خارجية': 'وخ', 'صادر لجهات خارجية': 'صخ', 'فواتير الكهرباء': 'فك' };
+  const number = r => {
+    const key = (CODES[r.section] || 'أر') + '-' + String(r.date || today).slice(0, 4);
+    DB.counters = DB.counters || {};
+    DB.counters[key] = (DB.counters[key] || 0) + 1;
+    r.serial = key + '-' + String(DB.counters[key]).padStart(3, '0');
+  };
+  (DB.archive || []).filter(r => !r.serial).forEach(number);
   const from = t => {
     let op, val, one; const f = [];
     const q = {
@@ -21,7 +30,7 @@ function localClient() {
       eq: (k, v) => (f.push(x => x[k] == v), q), insert: v => (op = 'i', val = [].concat(v), q), update: v => (op = 'u', val = v, q), delete: () => (op = 'd', q),
       then(ok, no) {
         const rows = DB[t] || (DB[t] = []), hit = rows.filter(x => f.every(g => g(x)));
-        if (op === 'i') val.forEach(v => rows.push({ ...v, id: Math.max(0, ...rows.map(x => x.id)) + 1 }));
+        if (op === 'i') val.forEach(v => { const r = { ...v, id: Math.max(0, ...rows.map(x => x.id)) + 1 }; if (t === 'archive') number(r); rows.push(r); });
         if (op === 'u') hit.forEach(x => Object.assign(x, val));
         if (op === 'd') DB[t] = rows.filter(x => !hit.includes(x));
         let error = null;

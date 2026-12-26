@@ -8,11 +8,31 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const nf = v => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 function toast(s) { const d = document.createElement('div'); d.textContent = s; d.style.cssText = 'position:fixed;bottom:15px;left:15px;right:15px;background:#c0392b;color:#fff;padding:10px;border-radius:8px;z-index:2000'; document.body.append(d); setTimeout(() => d.remove(), 4000); }
 async function q(p) { const { data, error } = await p; if (error) { toast('تعذر التنفيذ: ' + error.message); throw error; } return data; }
-async function all(t) { let out = [], a = 0, d; do { d = await q(sb.from(t).select('*').order('id').range(a, a + 999)); out = out.concat(d); a += 1000; } while (d.length === 1000); return out; }
+async function all(t) { let out = [], a = 0, d; do { d = await q(sb.from(t).select('*').order('id').range(a, a + 999)); out = out.concat(d); a += 1000; } while (d.length === 1000); return PRICES[t] ? out.map(r => withPrice(t, r)) : out; }
+function withPrice(t, r) {
+  const [field, item] = PRICES[t];
+  if (+r[field]) return r;
+  const price = priceAt(item, String(r.month));
+  if (price == null) return r;
+  const x = { ...r, [field]: price };
+  CALC[t].forEach(([k, , fn]) => x[k] = fn(x));
+  return x;
+}
 const can = k => ME.role === 'admin' || ME['can_' + k] === 'نعم';
 const stName = id => DB.stations.find(s => s.id == id)?.name || '';
 // المحطات المسموحة لهذا المستخدم
 const myStations = () => DB.stations.filter(s => ME.role === 'admin' || ME.stations === '*' || String(ME.stations || '').split(',').map(x => x.trim()).includes(String(s.code)));
+
+// ----- ملفات الأرشيف: رابط مؤقت من التخزين، ويفتح بنوعه الأصلي (صورة أو PDF) -----
+async function signFiles(rows) {
+  if (OFFLINE) return;
+  for (const r of rows) if (r.file) r.file = (await sb.storage.from('archive').createSignedUrl(r.file, 3600)).data?.signedUrl || '';
+}
+function fileLink(url) {
+  if (!url) return 'غير متاح';
+  const local = url.startsWith('data:'), ext = local && url.startsWith('data:application/pdf') ? 'pdf' : 'jpg';
+  return `<a class="btn o" href="${esc(url)}" ${local ? `download="document.${ext}"` : 'target="_blank" rel="noopener"'}>فتح</a>`;
+}
 
 // ----- عرض القيم والجداول -----
 const show = (r, c) => c.t === 'st' ? stName(r[c.k]) : c.t === 'as' ? DB.assets.find(a => a.id == r[c.k])?.name : c.t === 'month' ? r[c.k]?.slice(0, 7) : r[c.k];
@@ -21,7 +41,7 @@ const SUM = ['fuel_cost', 'cl_cost', 'total', 'hours', 'received', 'consumed', '
 function table(t, rows, actions) {
   if (!rows.length) return '<p>لا توجد بيانات.</p>';
   const cols = columns(t).filter(c => rows.some(r => r[c.k] != null && r[c.k] !== ''));
-  const cell = (r, c) => c.t === 'file' ? `<a href="${esc(r.file)}" target="_blank" download="document">فتح</a>` : esc(show(r, c));
+  const cell = (r, c) => c.t === 'file' ? fileLink(r.file) : esc(show(r, c));
   return `<div class="w"><table><tr>${cols.map(c => `<th>${c.l}`).join('')}${actions ? '<th class="act">إجراء' : ''}</tr>
   ${rows.map(r => `<tr>${cols.map(c => `<td>${cell(r, c)}`).join('')}${actions ? `<td class="act">${can('edit') ? `<button class="btn" data-e="${r.id}">تعديل</button> ` : ''}${can('delete') && t !== 'profiles' ? `<button class="btn x" data-d="${r.id}">حذف</button>` : ''}` : ''}`).join('')}
   <tr>${cols.map((c, i) => `<th>${t !== 'assets' && SUM.includes(c.k) ? nf(rows.reduce((s, r) => s + +(r[c.k] || 0), 0)) : i ? '' : 'الإجمالي'}`).join('')}</table></div>`;
@@ -46,14 +66,17 @@ function input(c, v, t) {
 // خانات السعر لا تظهر في النموذج، وتؤخذ من قسم التعريفات حسب الشهر
 const PRICES = { power: ['price', 'كهرباء'], water_use: ['price', 'مياه'], diesel: ['price', 'سولار'], treatment: ['cl_price', 'كلور'] };
 function priceAt(item, month) {
-  const list = DB.tariffs.filter(x => x.item === item).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  return (list.find(x => !x.date || x.date <= month.slice(0, 7) + '-31') || list[0])?.price ?? null;
+  // نتجاهل المسافات واختلاف الهمزات، والسجلات التي ليس بها سعر
+  const norm = v => String(v || '').trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+  const list = DB.tariffs.filter(x => norm(x.item) === norm(item) && x.price != null && x.price !== '').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const found = list.find(x => !x.date || x.date <= month.slice(0, 7) + '-31') || list[0];
+  return found ? +found.price : null;
 }
 
 // ----- نموذج الإضافة / التعديل -----
 function form(t, row = {}) {
   const box = $('#fm');
-  box.innerHTML = `<form class="f">${T[t][1].filter(c => c.k !== PRICES[t]?.[0]).map(c => input(c, row[c.k], t)).join('')}<button class="btn">حفظ</button><button type="button" class="btn x">إلغاء</button></form>`;
+  box.innerHTML = `<form class="f">${T[t][1].filter(c => c.t !== 'auto' && c.k !== PRICES[t]?.[0]).map(c => input(c, row[c.k], t)).join('')}<button class="btn">حفظ</button><button type="button" class="btn x">إلغاء</button></form>`;
   const f = box.firstChild, el = f.elements;
   f.querySelector('.x').onclick = () => box.innerHTML = '';
   // إظهار خانات نوع الأصل المختار فقط
@@ -90,7 +113,7 @@ function form(t, row = {}) {
         else { const path = Date.now() + '.' + file.name.split('.').pop(); await q(sb.storage.from('archive').upload(path, file)); d[c.k] = path; }
         continue;
       }
-      if (c.k === PRICES[t]?.[0]) continue;
+      if (c.k === PRICES[t]?.[0] || c.t === 'auto') continue;
       const v = el[c.k].value;
       d[c.k] = v === '' ? null : c.t === 'month' ? v + '-01' : ['number', 'st', 'as'].includes(c.t) ? +v : v; // المحطة والأصل أرقام
     }
@@ -98,8 +121,9 @@ function form(t, row = {}) {
     if (['power', 'water_use'].includes(t) && d.current < d.previous) return toast('القراءة الحالية أقل من السابقة');
     if (PRICES[t]) {
       const [field, item] = PRICES[t];
+      DB.tariffs = await all('tariffs'); // أحدث الأسعار وقت الحفظ
       d[field] = row[field] || priceAt(item, d.month);
-      if (d[field] == null) toast('لا يوجد سعر «' + item + '» في التعريفات، سجله ثم عدّل هذا السجل');
+      if (d[field] == null) toast('لم أجد سعر «' + item + '». المقروء من التعريفات: ' + (DB.tariffs.map(x => x.item + '=' + x.price).join('، ') || 'لا شيء'));
     }
     (CALC[t] || []).forEach(([k, , fn]) => d[k] = fn(d));
     await q(row.id ? sb.from(t).update(d).eq('id', row.id) : sb.from(t).insert(d));
@@ -130,7 +154,7 @@ async function page(p) {
   if (p === 'inspect') return inspect(m);
   if (p === 'profiles') return users(m);
   const rows = await all(p);
-  if (!OFFLINE && p === 'archive') for (const r of rows) if (r.file) r.file = (await sb.storage.from('archive').createSignedUrl(r.file, 3600)).data?.signedUrl;
+  if (p === 'archive') await signFiles(rows);
   const mine = myStations().map(s => s.id);
   const sections = p === 'archive' ? T.archive[1][0].t : null;
   m.innerHTML = `<div class="bar">${can('add') && p !== 'profiles' ? '<button class="btn" id="add">➕ إضافة</button>' : ''}<select id="fs">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select>${sections ? `<select id="sec">${options(sections.map(x => [x, x]), '', 'كل الأبواب')}</select>` : ''}<input id="find" placeholder="بحث..."></div><div id="fm"></div><div id="list"></div>`;
