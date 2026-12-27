@@ -24,8 +24,8 @@ function factorOf(text) {
 }
 function withPrice(t, r) {
   const [field, item] = PRICES[t];
-  if (+r[field]) return r;
-  const price = priceAt(item, String(r.month));
+  if (+r[field] && !(t === 'power' && r.energy == null)) return r; // الفواتير القديمة تحسب لها قيمة الاستهلاك
+  const price = +r[field] || priceAt(item, String(r.month));
   if (price == null) return r;
   const x = { ...r, [field]: price };
   CALC[t].forEach(([k, , fn]) => x[k] = fn(x));
@@ -53,7 +53,7 @@ function fileLink(url) {
 // ----- عرض القيم والجداول -----
 const show = (r, c) => c.t === 'st' ? stName(r[c.k]) : c.t === 'as' ? DB.assets.find(a => a.id == r[c.k])?.name : c.t === 'month' ? r[c.k]?.slice(0, 7) : r[c.k];
 const columns = t => [...T[t][1], ...(CALC[t] || []).map(([k, l]) => ({ k, l, t: 'number', sum: 1 }))];
-const SUM = ['fuel_cost', 'cl_cost', 'total', 'hours', 'received', 'consumed', 'claim', 'value', 'cost', 'kwh', 'water', 'amount', 'qty', 'liters', 'run_hours', 'treated_m3', 'sludge_m3', 'chlorine_kg', 'oil_liters'];
+const SUM = ['energy', 'installments', 'fees', 'fuel_cost', 'cl_cost', 'total', 'hours', 'received', 'consumed', 'claim', 'value', 'cost', 'kwh', 'water', 'amount', 'qty', 'liters', 'run_hours', 'treated_m3', 'sludge_m3', 'chlorine_kg', 'oil_liters'];
 function table(t, rows, actions) {
   if (!rows.length) return '<p>لا توجد بيانات.</p>';
   const cols = columns(t).filter(c => rows.some(r => r[c.k] != null && r[c.k] !== ''));

@@ -97,8 +97,10 @@ async function reports(m) {
     else if (k === 'sum') {
       const tr = await all('treatment');
       const chlorine = s => total(tr.filter(r => { const d = r.month.slice(0, 7); return r.station_id === s.id && d >= a && d <= b; }), 'cl_cost');
-      const rows = list.map(s => [s.code, s.name, total(of('pumping', s), 'water'), total(of('power', s), 'amount'), total(of('diesel', s), 'fuel_cost'), total(of('water_use', s), 'amount'), chlorine(s)]);
-      h = `<h3>${TITLES.sum} عن ${period}</h3><div class="w"><table><tr>${['كود المحطة', 'اسم المحطة', 'كمية المياه المرفوعة (م3)', 'قيمة استهلاك الكهرباء (جنيه)', 'قيمة استهلاك السولار (جنيه)', 'قيمة استهلاك المياه (جنيه)', 'قيمة استهلاك الكلور (جنيه)'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map((v, i) => '<td>' + esc(i > 1 ? nf(v) : v)).join('')).join('')}<tr><th>الإجمالي<th>${[2, 3, 4, 5, 6].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
+      // محطة المعالجة: مياهها هي الوارد من المحطات التي تصب فيها مباشرة
+      const lifted = s => s.kind === 'معالجة' ? r2(DB.stations.filter(f => f.parent_id == s.id).reduce((n, f) => n + total(of('pumping', f), 'water'), 0)) : total(of('pumping', s), 'water');
+      const rows = list.map(s => [s.code, s.name, lifted(s), total(of('power', s), 'amount'), total(of('diesel', s), 'fuel_cost'), total(of('water_use', s), 'amount'), chlorine(s)]);
+      h = `<h3>${TITLES.sum} عن ${period}</h3><div class="w"><table><tr>${['كود المحطة', 'اسم المحطة', 'كمية المياه المرفوعة (م3)', 'قيمة استهلاك الكهرباء (جنيه)', 'قيمة استهلاك السولار (جنيه)', 'قيمة استهلاك المياه (جنيه)', 'قيمة استهلاك الكلور (جنيه)'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map((v, i) => '<td>' + esc(i > 1 ? nf(v) : v)).join('')).join('')}<tr><th>الإجمالي<th><th>${[3, 4, 5, 6].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
     } else {
       const t = k.slice(2), rows = (await all(t)).filter(r => {
         const sid = t === 'stations' ? r.id : r.station_id, d = (r.month || r.fault_date || r.request_date || (t === 'archive' && r.date) || '').slice(0, 7);
