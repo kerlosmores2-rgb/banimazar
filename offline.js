@@ -41,5 +41,6 @@ function localClient() {
     };
     return q;
   };
-  return { from, auth: { getSession: async () => ({ data: { session: sessionStorage.in ? { user: { id: 1 } } : null } }), signInWithPassword: async () => { sessionStorage.in = 1; return {}; }, signOut: async () => { delete sessionStorage.in; } } };
+  return { from, auth: { getSession: async () => ({ data: { session: sessionStorage.in ? { user: { id: +sessionStorage.in } } : null } }), signInWithPassword: async ({ email }) => { // في التجربة: نفس بريد مستخدم مضاف = نفس صلاحياته، وأي بريد آخر = المدير
+    sessionStorage.in = (DB.profiles.find(p => String(p.email).toLowerCase() === String(email).toLowerCase()) || { id: 1 }).id; return {}; }, signOut: async () => { delete sessionStorage.in; } } };
 }

@@ -22,6 +22,9 @@ function withPrice(t, r) {
   return x;
 }
 const can = k => ME.role === 'admin' || ME['can_' + k] === 'نعم';
+// الصفحات التي يمكن منحها أو منعها (المباني تتبع الأصول)
+const PAGES = { stations: 'بيانات المحطات', assets: 'الأصول والمباني', faults: 'الأعطال والصيانة', parts: 'قطع الغيار', inspect: 'تقارير المرور', pumping: 'المياه المرفوعة', power: 'الكهرباء', claims: 'مطالبات معامل القدرة', diesel: 'رصيد السولار', water_use: 'مياه النظافة', treatment: 'بيانات المعالجة', employees: 'العاملون', tariffs: 'التعريفات والأسعار', archive: 'الأرشيف', reports: 'التقارير' };
+const pageOk = p => p === 'home' || ME.role === 'admin' || (p !== 'profiles' && (ME.pages == null || ME.pages === '*' || ME.pages.split(',').includes(p === 'buildings' ? 'assets' : p)));
 const stName = id => DB.stations.find(s => s.id == id)?.name || '';
 // المحطات المسموحة لهذا المستخدم
 const myStations = () => DB.stations.filter(s => ME.role === 'admin' || ME.stations === '*' || String(ME.stations || '').split(',').map(x => x.trim()).includes(String(s.code)));
@@ -163,6 +166,7 @@ function tabs(p) {
 }
 async function load() { [DB.stations, DB.assets, DB.tariffs] = await Promise.all([all('stations'), all('assets'), all('tariffs')]); }
 async function page(p) {
+  if (!pageOk(p)) p = 'home';
   tabs(p);
   $('#sidebar').classList.remove('open');
   await load();
@@ -199,7 +203,7 @@ async function page(p) {
 async function home(m) {
   const mine = myStations().map(s => s.id), faults = (await all('faults')).filter(f => !f.repair_date && mine.includes(f.station_id));
   const card = (i, n, l) => `<div class="w" style="border:1px solid #00d4ff55;border-radius:15px;padding:16px;text-align:center"><div style="font-size:2rem">${i}</div><b style="font-size:1.6rem">${n}</b><div>${l}</div></div>`;
-  m.innerHTML = `<div class="stats-grid">${card('🏭', mine.length, 'محطة')}${card('⚙️', DB.assets.filter(a => mine.includes(a.station_id)).length, 'أصل')}${card('🛑', DB.assets.filter(a => a.status === 'متوقف' && mine.includes(a.station_id)).length, 'أصل متوقف')}${card('🔧', faults.length, 'عطل قائم')}</div><h3>الأعطال القائمة</h3>${table('faults', faults)}`;
+  m.innerHTML = `<div class="stats-grid">${!pageOk('stations') ? '' : card('🏭', mine.length, 'محطة')}${!pageOk('assets') ? '' : card('⚙️', DB.assets.filter(a => mine.includes(a.station_id)).length, 'أصل')}${!pageOk('assets') ? '' : card('🛑', DB.assets.filter(a => a.status === 'متوقف' && mine.includes(a.station_id)).length, 'أصل متوقف')}${!pageOk('faults') ? '' : card('🔧', faults.length, 'عطل قائم')}</div>${pageOk('faults') ? '<h3>الأعطال القائمة</h3>' + table('faults', faults) : ''}`;
 }
 
 // ----- صفحة الدخول -----
@@ -219,8 +223,8 @@ async function start() {
   const side = { home: '🏠', stations: '🏭', archive: '🗄️', reports: '📊', profiles: '👤' };
   const names = { stations: 'المحطات', profiles: 'المستخدمون' };
   const item = (k, icon, text, cls = '') => `<div class="nav-item ${cls}" data-p="${k}"><i>${icon}</i><span>${text}</span></div>`;
-  $('#nav').innerHTML = Object.keys(side).filter(k => (k !== 'profiles' || ME.role === 'admin') && (k !== 'reports' || can('report'))).map(k => k === 'stations'
-    ? item('toggle', side[k], 'المحطات ▾') + `<div id="sub">${Object.keys(INSIDE).map(x => item(x, INSIDE[x], x === 'stations' ? 'بيانات المحطات' : label(x), 'sub')).join('')}</div>`
+  $('#nav').innerHTML = Object.keys(side).filter(k => k === 'stations' ? Object.keys(INSIDE).some(pageOk) : pageOk(k)).map(k => k === 'stations'
+    ? item('toggle', side[k], 'المحطات ▾') + `<div id="sub">${Object.keys(INSIDE).filter(pageOk).map(x => item(x, INSIDE[x], x === 'stations' ? 'بيانات المحطات' : label(x), 'sub')).join('')}</div>`
     : item(k, side[k], names[k] || label(k))).join('') + item('out', '🚪', 'تسجيل الخروج');
   $('#nav').onclick = async e => {
     const n = e.target.closest('.nav-item'); if (!n) return;
@@ -236,15 +240,22 @@ async function start() {
 async function users(m) {
   if (ME.role !== 'admin') return;
   const rows = await all('profiles');
-  const perms = [['can_add', 'إضافة'], ['can_edit', 'تعديل'], ['can_delete', 'حذف'], ['can_report', 'تقارير']];
+  const perms = [['can_add', 'إضافة'], ['can_edit', 'تعديل'], ['can_delete', 'حذف']];
+  const pageNames = r => r.role === 'admin' || r.pages == null || r.pages === '*' ? 'كل الصفحات' : r.pages.split(',').map(k => PAGES[k]).filter(Boolean).join('، ') || 'الرئيسية فقط';
   m.innerHTML = '<button class="btn" id="nu">➕ مستخدم جديد</button><div id="fm"></div><div id="list"></div><p>المستخدم بدون أي صلاحية يكون زائراً (عرض فقط).</p>';
-  $('#list').innerHTML = `<div class="w"><table><tr><th>البريد<th>الدور${perms.map(p => '<th>' + p[1]).join('')}<th>المحطات<th>إجراء${rows.map(r => `<tr><td>${esc(r.email)}<td>${r.role === 'admin' ? 'مدير' : 'مستخدم'}${perms.map(p => '<td>' + (r[p[0]] || 'لا')).join('')}<td>${esc(r.stations)}<td><button class="btn" data-e="${r.id}">تعديل</button> ${r.id !== ME.id ? `<button class="btn x" data-d="${r.id}">إلغاء</button>` : ''}`).join('')}</table></div>`;
+  $('#list').innerHTML = `<div class="w"><table><tr><th>البريد<th>الدور${perms.map(p => '<th>' + p[1]).join('')}<th>المحطات<th>الصفحات<th>إجراء${rows.map(r => `<tr><td>${esc(r.email)}<td>${r.role === 'admin' ? 'مدير' : 'مستخدم'}${perms.map(p => '<td>' + (r[p[0]] || 'لا')).join('')}<td>${esc(r.stations)}<td style="white-space:normal">${esc(pageNames(r))}<td><button class="btn" data-e="${r.id}">تعديل</button> ${r.id !== ME.id ? `<button class="btn x" data-d="${r.id}">إلغاء</button>` : ''}`).join('')}</table></div>`;
   const open = (row = {}) => {
-    $('#fm').innerHTML = `<form class="f">${row.id ? '' : '<label>البريد<input name="email" type="email" required></label><label>كلمة المرور (6 أحرف على الأقل)<input name="password" type="password" minlength="6" required></label>'}<label>الدور<select name="role"><option value="user">مستخدم</option><option value="admin"${row.role === 'admin' ? ' selected' : ''}>مدير</option></select></label>${perms.map(([k, l]) => `<label>${l}<select name="${k}"><option>لا</option><option${row[k] === 'نعم' ? ' selected' : ''}>نعم</option></select></label>`).join('')}<label>أكواد محطاته (بفاصلة، * للكل)<input name="stations" value="${esc(row.stations || '')}"></label><button class="btn">حفظ</button></form>`;
+    $('#fm').innerHTML = `<form class="f">${row.id ? '' : '<label>البريد<input name="email" type="email" required></label><label>كلمة المرور (6 أحرف على الأقل)<input name="password" type="password" minlength="6" required></label>'}<label>الدور<select name="role"><option value="user">مستخدم</option><option value="admin"${row.role === 'admin' ? ' selected' : ''}>مدير</option></select></label>${perms.map(([k, l]) => `<label>${l}<select name="${k}"><option>لا</option><option${row[k] === 'نعم' ? ' selected' : ''}>نعم</option></select></label>`).join('')}<label>أكواد محطاته (بفاصلة، * للكل)<input name="stations" value="${esc(row.stations || '')}"></label><fieldset style="grid-column:1/-1;border:1px solid #2c8fa0;border-radius:10px;padding:10px"><legend>الصفحات المسموح بها</legend><label style="flex-direction:row;gap:6px"><input type="checkbox" id="allp"> <b>كل الصفحات</b></label><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px">${Object.entries(PAGES).map(([k, l]) => `<label style="flex-direction:row;gap:6px"><input type="checkbox" class="pg" value="${k}"${row.pages === '*' || String(row.pages || '').split(',').includes(k) ? ' checked' : ''}> ${l}</label>`).join('')}</div></fieldset><button class="btn">حفظ</button></form>`;
+    const pgs = () => [...document.querySelectorAll('.pg')];
+    $('#allp').checked = row.pages === '*';
+    $('#allp').onchange = e => pgs().forEach(x => x.checked = e.target.checked);
+    pgs().forEach(x => x.onchange = () => $('#allp').checked = pgs().every(y => y.checked));
     $('#fm form').onsubmit = async e => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target)), { email, password } = d;
       delete d.email; delete d.password;
+      d.pages = $('#allp').checked ? '*' : pgs().filter(x => x.checked).map(x => x.value).join(',');
+      d.can_report = d.pages === '*' || d.pages.split(',').includes('reports') ? 'نعم' : 'لا';
       if (row.id) await q(sb.from('profiles').update(d).eq('id', row.id));
       else if (OFFLINE) await q(sb.from('profiles').insert({ ...d, email }));
       else {
