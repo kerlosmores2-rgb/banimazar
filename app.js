@@ -11,7 +11,17 @@ async function q(p) { const { data, error } = await p;
   // انتهت جلسة الدخول: نمسحها من الجهاز ونعرض صفحة الدخول من جديد
   if (error && !OFFLINE && /JWT/i.test(error.message)) { await sb.auth.signOut({ scope: 'local' }); location.reload(); }
   if (error) { toast('تعذر التنفيذ: ' + error.message); throw error; } return data; }
-async function all(t) { let out = [], a = 0, d; do { d = await q(sb.from(t).select('*').order('id').range(a, a + 999)); out = out.concat(d); a += 1000; } while (d.length === 1000); return PRICES[t] ? out.map(r => withPrice(t, r)) : out; }
+async function all(t) { let out = [], a = 0, d; do { d = await q(sb.from(t).select('*').order('id').range(a, a + 999)); out = out.concat(d); a += 1000; } while (d.length === 1000); if (t === 'treatment') { const p = await all('pumping'); out = out.map(r => ({ ...r, treated_m3: treatedWater(r.station_id, String(r.month), p) || r.treated_m3 })); }
+  return PRICES[t] ? out.map(r => withPrice(t, r)) : out; }
+function treatedWater(plant, month, pumping) {
+  const feeders = DB.stations.filter(s => s.parent_id == plant).map(s => s.id);
+  return r2(pumping.filter(p => feeders.includes(p.station_id) && String(p.month).startsWith(month.slice(0, 7))).reduce((n, p) => n + +p.water, 0) * 0.999);
+}
+// معامل القراءة يكتب رقماً (40) أو نسبة (200/5)
+function factorOf(text) {
+  const [a, b] = String(text || '').replace(/[٠-٩]/g, d => d.charCodeAt(0) & 15).split(/[\/\\]/).map(x => parseFloat(x));
+  return b ? a / b : a || 0;
+}
 function withPrice(t, r) {
   const [field, item] = PRICES[t];
   if (+r[field]) return r;
@@ -23,7 +33,7 @@ function withPrice(t, r) {
 }
 const can = k => ME.role === 'admin' || ME['can_' + k] === 'نعم';
 // الصفحات التي يمكن منحها أو منعها (المباني تتبع الأصول)
-const PAGES = { stations: 'بيانات المحطات', assets: 'الأصول والمباني', faults: 'الأعطال والصيانة', parts: 'قطع الغيار', inspect: 'تقارير المرور', pumping: 'المياه المرفوعة', power: 'الكهرباء', claims: 'مطالبات معامل القدرة', diesel: 'رصيد السولار', water_use: 'مياه النظافة', treatment: 'بيانات المعالجة', employees: 'العاملون', tariffs: 'التعريفات والأسعار', archive: 'الأرشيف', reports: 'التقارير' };
+const PAGES = { stations: 'بيانات المحطات', assets: 'الأصول والمباني', faults: 'الأعطال والصيانة', parts: 'قطع الغيار', inspect: 'تقارير المرور', pumping: 'المياه المرفوعة', power: 'فواتير الكهرباء', claims: 'مطالبات معامل القدرة', diesel: 'رصيد السولار', water_use: 'مياه النظافة', treatment: 'البيانات الخاصة بمحطة المعالجة', employees: 'العاملون', tariffs: 'التعريفات والأسعار', archive: 'الأرشيف', reports: 'التقارير' };
 const pageOk = p => p === 'home' || ME.role === 'admin' || (p !== 'profiles' && (ME.pages == null || ME.pages === '*' || ME.pages.split(',').includes(p === 'buildings' ? 'assets' : p)));
 const stName = id => DB.stations.find(s => s.id == id)?.name || '';
 // المحطات المسموحة لهذا المستخدم
@@ -61,7 +71,8 @@ function input(c, v, t) {
   const a = `name="${c.k}" ${need}`;
   let h;
   if (Array.isArray(c.t)) h = `<select ${a}>${options(c.t.map(x => [x, x]), v)}</select>`;
-  else if (c.t === 'st') h = `<select ${a}>${options((c.k === 'parent_id' ? DB.stations : myStations()).map(s => [s.id, s.name]), v)}</select>`;
+  else if (c.t === 'st') h = `<select ${a}>${options((c.k === 'parent_id' ? DB.stations : t === 'treatment' ? myStations().filter(s => s.kind === 'معالجة') : myStations()).map(s => [s.id, s.name]), v)}</select>`;
+  else if (c.t === 'tr') h = `<select name="${c.k}" required>${v ? options([[v, v]], v) : '<option value="">اختر المحطة أولاً</option>'}</select>`;
   else if (c.t === 'as') h = `<select ${a}>${options(DB.assets.map(x => [x.id, x.name]), v)}</select>`;
   else if (c.t === 'area') h = `<textarea ${a}>${esc(v)}</textarea>`;
   else if (c.t === 'file') h = `<input type="file" name="${c.k}" accept="image/*,application/pdf">`;
@@ -90,9 +101,34 @@ function form(t, row = {}) {
   fit();
   if (!row.id && el.month) el.month.value = new Date().toISOString().slice(0, 7);
   // التعبئة التلقائية: السعر، الكفاءة، القراءة والرصيد السابق
+  // فواتير الكهرباء: محولات المحطة ومعامل القراءة من مواصفات المحول
+  const transformers = () => DB.assets.filter(a => a.station_id == el.station_id.value && a.category === 'محول');
+  function fillTransformers(keep) {
+    const list = transformers(), sel = el.meter_no;
+    sel.innerHTML = list.length || keep ? options([...new Set([...list.map(a => a.name), ...(keep ? [keep] : [])])].map(x => [x, x]), keep || (list.length === 1 ? list[0].name : '')) : '<option value="">لا يوجد محول مسجل في أصول المحطة</option>';
+  }
+  function fillFactor() {
+    const a = transformers().find(x => x.name === el.meter_no.value), k = factorOf(a?.meter_factor);
+    el.factor.value = el.meter_no.value ? k || 1 : '';
+    el.factor.readOnly = !!k;
+    if (a && !k) toast('لم يسجل معامل القراءة في مواصفات ' + a.name + '، تم اعتباره 1');
+  }
+  // محطة المعالجة: المياه المعالجة = الوارد من محطات الرفع × 0.999
+  async function fillTreated() {
+    const sid = +el.station_id.value;
+    if (!sid || !el.month.value) return;
+    const w = treatedWater(sid, el.month.value, await all('pumping'));
+    el.treated_m3.value = w || row.treated_m3 || 0;
+  }
+  if (t === 'power' && row.station_id) fillTransformers(row.meter_no);
+  if (t === 'treatment') { el.treated_m3.readOnly = true; if (row.id) fillTreated().then(live); }
   f.onchange = async e => {
     const n = e.target.name, sid = el.station_id?.value;
     fit();
+    if (t === 'power' && n === 'station_id') { fillTransformers(); el.previous.value = ''; fillFactor(); }
+    if (t === 'power' && n === 'meter_no') fillFactor();
+    if (t === 'power' && n === 'station_id' && el.meter_no.value) await previous();
+    if (t === 'treatment' && ['station_id', 'month'].includes(n)) await fillTreated();
     if (n === 'station_id' && el.asset_id) el.asset_id.innerHTML = options(DB.assets.filter(a => a.station_id == sid).map(a => [a.id, a.name]));
     if (t === 'pumping' && n === 'station_id') el.efficiency.value = DB.stations.find(s => s.id == sid)?.efficiency || .7;
     if (n === 'asset_id' && el.flow_m3h) el.flow_m3h.value = DB.assets.find(a => a.id == e.target.value)?.flow_m3h ?? '';
@@ -103,7 +139,7 @@ function form(t, row = {}) {
   async function previous() {
     const key = { power: ['previous', 'current'], water_use: ['previous', 'current'], diesel: ['opening', 'closing'], treatment: ['cl_opening', 'cl_closing'] }[t];
     const sid = el.station_id?.value;
-    if (row.id || !key || !sid || !el.month.value) return;
+    if (row.id || !key || !sid || !el.month.value || (t === 'power' && !el.meter_no.value)) return;
     const m = el.month.value + '-01';
     const last = (await all(t)).filter(r => r.station_id == sid && r.month < m && (!el.meter_no || !el.meter_no.value || r.meter_no === el.meter_no.value)).sort((a, b) => b.month.localeCompare(a.month))[0];
     el[key[0]].value = last?.[key[1]] ?? '';

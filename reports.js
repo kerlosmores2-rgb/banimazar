@@ -13,7 +13,7 @@ const TITLES = {
   diesel: 'بيان رصيد السولار لماكينات الديزل (السابق والوارد والمستهلك والمتبقي)',
   runs: 'تقرير استهلاك السولار لماكينات الديزل ومعدلات الاستهلاك',
   feed: 'البيان المجمع لكمية مياه الصرف المرفوعة والواردة لمحطات المعالجة',
-  sum: 'البيان المجمع لاستهلاك المحطات من الكهرباء والسولار ومياه النظافة',
+  sum: 'البيان المجمع لاستهلاك المحطات من الكهرباء والسولار ومياه النظافة والكلور',
   asset: 'تقرير حالة أصل (المواصفات الفنية وسجل الأعطال والصيانة)',
   down: 'تقرير الأصول المعطلة والمتوقفة وأسباب التوقف والإجراءات المتخذة',
   'eq:محول': 'تقرير البيانات الفنية للمحولات الكهربائية بالمحطات',
@@ -21,7 +21,7 @@ const TITLES = {
   'eq:طلمبات': 'تقرير البيانات الفنية للطلمبات بالمحطات',
   'eq:جهاز ألترا سونيك': 'تقرير أجهزة قياس الألترا سونيك بالمحطات وحالتها',
   't:pumping': 'تقرير ساعات تشغيل الطلمبات وكميات مياه الصرف المرفوعة',
-  't:power': 'تقرير استهلاك الطاقة الكهربائية وقراءات العدادات وقيمتها',
+  't:power': 'تقرير فواتير الكهرباء: قراءات المحولات والاستهلاك وقيمته',
   't:water_use': 'تقرير استهلاك مياه الشرب النظيفة بالمحطات وقراءات العدادات',
   't:diesel': 'تقرير الحركة الشهرية للسولار وقيمته',
   't:faults': 'تقرير أعطال الأصول وأعمال الصيانة والإصلاح',
@@ -95,8 +95,10 @@ async function reports(m) {
     else if (k === 'feed') h = feedReport(list, s => total(of('pumping', s), 'water'), period);
     else if (k.startsWith('eq:')) h = equipReport(k.slice(3), list) + sign();
     else if (k === 'sum') {
-      const rows = list.map(s => [s.code, s.name, s.kind, total(of('pumping', s), 'water'), total(of('power', s), 'kwh'), total(of('power', s), 'amount'), total(of('diesel', s), 'consumed'), total(of('water_use', s), 'qty')]);
-      h = `<h3>${TITLES.sum} عن ${period}</h3><div class="w"><table><tr>${['الكود', 'المحطة', 'النوع', 'المياه المرفوعة م3', 'الكهرباء ك.و.س', 'قيمتها ج', 'السولار لتر', 'مياه النظافة م3'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v)).join('')).join('')}<tr><th>الإجمالي<th><th>${[3, 4, 5, 6, 7].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
+      const tr = await all('treatment');
+      const chlorine = s => total(tr.filter(r => { const d = r.month.slice(0, 7); return r.station_id === s.id && d >= a && d <= b; }), 'cl_cost');
+      const rows = list.map(s => [s.code, s.name, total(of('pumping', s), 'water'), total(of('power', s), 'amount'), total(of('diesel', s), 'fuel_cost'), total(of('water_use', s), 'amount'), chlorine(s)]);
+      h = `<h3>${TITLES.sum} عن ${period}</h3><div class="w"><table><tr>${['كود المحطة', 'اسم المحطة', 'كمية المياه المرفوعة (م3)', 'قيمة استهلاك الكهرباء (جنيه)', 'قيمة استهلاك السولار (جنيه)', 'قيمة استهلاك المياه (جنيه)', 'قيمة استهلاك الكلور (جنيه)'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map((v, i) => '<td>' + esc(i > 1 ? nf(v) : v)).join('')).join('')}<tr><th>الإجمالي<th>${[2, 3, 4, 5, 6].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
     } else {
       const t = k.slice(2), rows = (await all(t)).filter(r => {
         const sid = t === 'stations' ? r.id : r.station_id, d = (r.month || r.fault_date || r.request_date || (t === 'archive' && r.date) || '').slice(0, 7);
@@ -126,7 +128,7 @@ function feedReport(list, water, period) {
   let h = `<p>السيد المهندس / رئيس قطاع التشغيل والصيانة شمال<br>تحية طيبة وبعد،،<br>مرسل لسيادتكم بيان بكمية المياه المرفوعة لمحطات الصرف الصحي عن ${period} كما هو موضح بالجدول:</p>`;
   for (const p of plants) {
     const mine = lifts.filter(s => plantOf(s) === p), inflow = mine.filter(s => s.parent_id == p.id);
-    h += `<h3>محطات الرفع التابعة لـ ${esc(p.name)} (كود ${esc(p.code)})</h3>${head}${body(mine)}<tr><th colspan="4">إجمالي كمية المياه الواردة لمحطة المعالجة<th>${nf(inflow.reduce((t, s) => t + water(s), 0))}</table></div>`;
+    h += `<h3>محطات الرفع التابعة لـ ${esc(p.name)} (كود ${esc(p.code)})</h3>${head}${body(mine)}<tr><th colspan="4">إجمالي كمية المياه الواردة لمحطة المعالجة<th>${nf(inflow.reduce((t, s) => t + water(s), 0))}<tr><th colspan="4">إجمالي كمية المياه المعالجة (الوارد × 0.999)<th>${nf(inflow.reduce((t, s) => t + water(s), 0) * 0.999)}</table></div>`;
   }
   const loose = lifts.filter(s => !plantOf(s));
   if (loose.length) h += `<h3>محطات غير مربوطة بمحطة معالجة (حدد «تصب في محطة» من قسم المحطات)</h3>${head}${body(loose)}</table></div>`;
