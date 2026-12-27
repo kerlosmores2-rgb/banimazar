@@ -1,15 +1,1 @@
-{
-  "name": "نظام محطات الصرف الصحي",
-  "short_name": "محطات الصرف",
-  "start_url": "/banimazar/",
-  "display": "standalone",
-  "theme_color": "#0d6efd",
-  "background_color": "#0d6efd",
-  "icons": [
-    {
-      "src": "/banimazar/icon.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
-}
+{"name": "إدارة محطات الصرف الصحي - بني مزار", "short_name": "محطات بني مزار", "start_url": "./", "scope": "./", "display": "standalone", "dir": "rtl", "lang": "ar", "background_color": "#0f2a33", "theme_color": "#0b6e86", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
