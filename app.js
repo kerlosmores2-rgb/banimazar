@@ -10,6 +10,7 @@ function toast(s) { const d = document.createElement('div'); d.textContent = s; 
 async function q(p) { const { data, error } = await p;
   // انتهت جلسة الدخول: نمسحها من الجهاز ونعرض صفحة الدخول من جديد
   if (error && !OFFLINE && /JWT/i.test(error.message)) { await sb.auth.signOut({ scope: 'local' }); location.reload(); }
+  if (error && /duplicate key/i.test(error.message)) { toast('مسجل من قبل لنفس المدة'); throw error; }
   if (error) { toast('تعذر التنفيذ: ' + error.message); throw error; } return data; }
 async function all(t) { let out = [], a = 0, d; do { d = await q(sb.from(t).select('*').order('id').range(a, a + 999)); out = out.concat(d); a += 1000; } while (d.length === 1000); if (t === 'treatment') { const p = await all('pumping'); out = out.map(r => ({ ...r, treated_m3: treatedWater(r.station_id, String(r.month), p) || r.treated_m3 })); }
   return PRICES[t] ? out.map(r => withPrice(t, r)) : out; }
@@ -22,6 +23,9 @@ function factorOf(text) {
   const [a, b] = String(text || '').replace(/[٠-٩]/g, d => d.charCodeAt(0) & 15).split(/[\/\\]/).map(x => parseFloat(x));
   return b ? a / b : a || 0;
 }
+// الأقسام التي لا يتكرر فيها التسجيل لنفس المدة، والخانات التي تميز كل سجل
+const UNIQUE = { pumping: ['asset_id', 'month'], power: ['station_id', 'meter_no', 'month'], claims: ['station_id', 'year'], diesel: ['station_id', 'month'], water_use: ['station_id', 'month'], treatment: ['station_id', 'month'] };
+const sameKey = (t, a, b) => UNIQUE[t].every(k => String(a[k]) === String(b[k]));
 function withPrice(t, r) {
   const [field, item] = PRICES[t];
   if (+r[field] && !(t === 'power' && r.energy == null)) return r; // الفواتير القديمة تحسب لها قيمة الاستهلاك
@@ -183,6 +187,8 @@ function form(t, row = {}) {
       d[field] = row[field] || priceAt(item, d.month);
       if (d[field] == null) toast('لم أجد سعر «' + item + '». المقروء من التعريفات: ' + (DB.tariffs.map(x => x.item + '=' + x.price).join('، ') || 'لا شيء'));
     }
+    if (UNIQUE[t] && (await all(t)).some(r => r.id != row.id && sameKey(t, r, d)))
+      return toast('مسجل من قبل لنفس ' + (t === 'claims' ? 'السنة' : 'الشهر') + '. عدّل السجل الموجود من الجدول.');
     (CALC[t] || []).forEach(([k, , fn]) => d[k] = fn(d));
     await q(row.id ? sb.from(t).update(d).eq('id', row.id) : sb.from(t).insert(d));
     page(t);
@@ -360,7 +366,8 @@ function pumpForm() {
     old = (await all('pumping')).filter(r => r.station_id == sid && r.month === month);
     const pumps = DB.assets.filter(a => a.station_id == sid && a.category === 'طلمبة رئيسية');
     el.efficiency.value = old[0]?.efficiency || DB.stations.find(s => s.id == sid)?.efficiency || .7;
-    $('#pumps').innerHTML = pumps.map(a => { const o = old.find(r => r.asset_id == a.id); return `<div class="bar" data-pump="${a.id}"><b style="min-width:130px">${esc(a.name)}</b><label>التصرف (م3/ساعة)<input class="fl" data-num value="${esc(o?.flow_m3h ?? a.flow_m3h ?? '')}"></label><label>ساعات التشغيل<input class="hr" data-num value="${esc(o?.hours ?? '')}"></label><b class="wt"></b></div>`; }).join('') || 'لا توجد أصول من نوع «طلمبة رئيسية» لهذه المحطة، أضفها من قسم الأصول.';
+    $('#pumps').innerHTML = pumps.map(a => { const o = old.find(r => r.asset_id == a.id); if (o) return `<div class="bar"><b style="min-width:130px">${esc(a.name)}</b><span>مسجلة لهذا الشهر (${nf(o.hours)} ساعة)، للتعديل استخدم زر «تعديل» في الجدول.</span></div>`;
+      return `<div class="bar" data-pump="${a.id}"><b style="min-width:130px">${esc(a.name)}</b><label>التصرف (م3/ساعة)<input class="fl" data-num value="${esc(o?.flow_m3h ?? a.flow_m3h ?? '')}"></label><label>ساعات التشغيل<input class="hr" data-num value="${esc(o?.hours ?? '')}"></label><b class="wt"></b></div>`; }).join('') || 'لا توجد أصول من نوع «طلمبة رئيسية» لهذه المحطة، أضفها من قسم الأصول.';
     calc();
   };
   el.station_id.onchange = show;
@@ -374,8 +381,8 @@ function pumpForm() {
     for (const { x, ...l } of used) {
       const d = { ...l, station_id: +el.station_id.value, month: el.month.value + '-01', efficiency: eff };
       CALC.pumping.forEach(([k, , fn]) => d[k] = fn(d));
-      const o = old.find(r => r.asset_id == d.asset_id);
-      await q(o ? sb.from('pumping').update(d).eq('id', o.id) : sb.from('pumping').insert(d));
+      if ((await all('pumping')).some(r => sameKey('pumping', r, d))) return toast('هذه الطلمبة مسجلة لنفس الشهر');
+      await q(sb.from('pumping').insert(d));
     }
     page('pumping');
   };
