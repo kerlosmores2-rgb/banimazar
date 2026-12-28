@@ -216,6 +216,7 @@ async function page(p) {
   $('#title').textContent = label(p);
   if (p === 'home') return home(m);
   if (p === 'reports') return reports(m);
+  if (p === 'kpi') return kpiPage(m);
   if (p === 'inspect') return inspect(m);
   if (p === 'profiles') return users(m);
   const rows = await all(p);
@@ -262,7 +263,7 @@ async function start() {
   if (!ME) { await sb.auth.signOut(); loginPage(); return toast('هذا الحساب ليس له صلاحية، راجع مدير البرنامج'); }
   document.body.classList.remove('login');
   $('#userName').textContent = ME.email + (OFFLINE ? ' (تجربة)' : '');
-  const side = { home: '🏠', stations: '🏭', archive: '🗄️', reports: '📊', profiles: '👤' };
+  const side = { home: '🏠', kpi: '📈', stations: '🏭', archive: '🗄️', reports: '📊', profiles: '👤' };
   const names = { stations: 'المحطات', profiles: 'المستخدمون' };
   const item = (k, icon, text, cls = '') => `<div class="nav-item ${cls}" data-p="${k}"><i>${icon}</i><span>${text}</span></div>`;
   $('#nav').innerHTML = Object.keys(side).filter(k => k === 'stations' ? Object.keys(INSIDE).some(pageOk) : pageOk(k)).map(k => k === 'stations'
