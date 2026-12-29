@@ -1266,3 +1266,21 @@ table.cards [data-l]::before{content:attr(data-l);color:#7fe3f0;text-align:right
 .phead img{height:80px}.page+.page{break-before:page}h3{text-align:center}tr,.sig{break-inside:avoid}.sig{display:flex!important;justify-content:space-around;margin-top:45px}}
 /* أسماء المسؤولين تظهر في صفحة الدخول فقط */
 body:not(.login) footer span{display:none}
+
+/* إخفاء سطر العنوان وسطر الرابط الذي يضيفه المتصفح عند الطباعة، مع بقاء هامش لكل صفحة */
+@media print{@page{size:A4;margin:0}
+html{margin:0;padding:0}body{margin:0!important;min-height:0!important;padding:12mm!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}}
+
+/* هوامش طباعة ضيقة: نلغي مسافات الإطارات الخارجية ونترك 5 مم فقط */
+@media print{body{padding:5mm!important}
+.container,.main-layout,.content,#pageContent,#out,#view,.page,.w{margin:0!important;padding:0!important;max-width:none!important;width:100%!important;border:0!important;box-shadow:none!important;background:none!important;min-height:0!important;gap:0!important;display:block!important}
+.phead{margin:0 0 6px;padding-bottom:4px}.phead img{height:65px}h3{margin:6px 0}th,td{padding:3px 5px}.sig{margin-top:25px}}
+
+/* طباعة الجداول العريضة كاملة: بدون شريط تمرير، وبالعرض (Landscape) إذا زادت عن 9 أعمدة */
+@media print{
+.w{overflow:visible!important}table{width:100%!important;table-layout:auto;background:none}
+th,td{white-space:normal!important;word-break:normal;overflow-wrap:break-word;font-size:10px!important;padding:2px 3px!important;min-width:0}
+.w:has(th:nth-child(13)) th,.w:has(th:nth-child(13)) td{font-size:7.5px!important;padding:2px 1px!important}
+body:has(th:nth-child(10)){page:wide}}
+@page wide{size:A4 landscape;margin:0}
+.bar label:has(#rk){flex:1 1 100%;grid-column:1/-1}
