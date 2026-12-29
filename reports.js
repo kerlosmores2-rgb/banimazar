@@ -7,40 +7,10 @@ const grid = rows => `<div class="w"><table>${rows.map(([a, b]) => `<tr><th>${a}
 const total = (rows, k) => r2(rows.reduce((s, r) => s + +(r[k] || 0), 0));
 const printBar = '<button class="btn" id="pr">🖨️ طباعة / PDF</button>';
 
-// عناوين التقارير الواضحة (تظهر في القائمة وفي رأس التقرير المطبوع)
-const TITLES = {
-  water: 'بيان كمية مياه الصرف الصحي المرفوعة وتكلفتها لكل محطة',
-  diesel: 'بيان رصيد السولار لماكينات الديزل (السابق والوارد والمستهلك والمتبقي)',
-  runs: 'تقرير استهلاك السولار لماكينات الديزل ومعدلات الاستهلاك',
-  feed: 'البيان المجمع لكمية مياه الصرف المرفوعة والواردة لمحطات المعالجة',
-  sum: 'البيان المجمع لاستهلاك المحطات من الكهرباء والسولار ومياه النظافة والكلور',
-  asset: 'تقرير حالة أصل (المواصفات الفنية وسجل الأعطال والصيانة)',
-  down: 'تقرير الأصول المعطلة والمتوقفة وأسباب التوقف والإجراءات المتخذة',
-  'eq:محول': 'تقرير البيانات الفنية للمحولات الكهربائية بالمحطات',
-  'eq:مولد': 'تقرير البيانات الفنية لمولدات الديزل بالمحطات',
-  'eq:طلمبات': 'تقرير البيانات الفنية للطلمبات بالمحطات',
-  'eq:جهاز ألترا سونيك': 'تقرير أجهزة قياس الألترا سونيك بالمحطات وحالتها',
-  't:pumping': 'تقرير ساعات تشغيل الطلمبات وكميات مياه الصرف المرفوعة',
-  't:power': 'تقرير فواتير الكهرباء: قراءات المحولات والاستهلاك وقيمته',
-  't:water_use': 'تقرير استهلاك مياه الشرب النظيفة بالمحطات وقراءات العدادات',
-  't:diesel': 'تقرير الحركة الشهرية للسولار وقيمته',
-  't:faults': 'تقرير أعطال الأصول وأعمال الصيانة والإصلاح',
-  't:parts': 'تقرير قطع الغيار المطلوبة للمحطات وحالة توريدها',
-  't:claims': 'تقرير مطالبات غرامة معامل القدرة الكهربائية',
-  't:treatment': 'تقرير التشغيل الشهري لمحطات المعالجة (المياه المعالجة والحمأة والكلور)',
-  't:assets': 'سجل الأصول الثابتة بالمحطات ومواصفاتها الفنية',
-  't:stations': 'بيان البيانات الأساسية لمحطات الصرف الصحي',
-  't:buildings': 'بيان مباني المحطات ومساحاتها',
-  't:employees': 'بيان العاملين بالمحطات ووظائفهم ومؤهلاتهم',
-  't:archive': 'تقرير أرشيف المستندات والمكاتبات وفواتير الكهرباء'
-};
-
 async function reports(m) {
   const month = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
   const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['asset', 'تقرير حالة أصل'], ['down', 'تقرير الأصول المعطلة والمتوقفة'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
-  const source = k => ({ water: 'pumping', sum: 'pumping', feed: 'pumping', diesel: 'diesel', runs: 'diesel', asset: 'assets', down: 'assets' })[k] || (k.startsWith('eq:') ? 'assets' : k.slice(2));
-  kinds.splice(0, kinds.length, ...kinds.filter(([k]) => pageOk(source(k))));
-  m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${TITLES[a] || b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
+  m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
   <details class="pick"><summary id="ps">المحطات: كل المحطات</summary><label><input type="checkbox" id="allst" checked> <b>كل المحطات</b></label><div class="checks">${myStations().map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join('')}</div></details><div id="out"></div>`;
   // تقرير حالة أصل: محطة واحدة ثم أصل من أصولها
   const assetPick = () => {
@@ -80,12 +50,8 @@ async function reports(m) {
       const pumps = DB.assets.filter(x => x.station_id === s.id && x.category === 'طلمبة رئيسية');
       return `${printHead()}<h3>نموذج بيان بكمية المياه وتكلفة مباشرة لمياه الصرف المرفوعة: ${esc(s.name)} عن ${period}</h3>` + grid([
         ['كود المحطة', s.code], ['نوع المحطة', s.kind], ['اسم المحطة', s.name], ['الطاقة التصميمية (م3/س)', s.design_capacity], ['عدد الطلمبات', s.pumps_count ?? pumps.length], ['تصرف الطلمبات (م3/س)', pumps.map(x => x.name + ': ' + x.flow_m3h).join('، ')],
-        ['ساعات التشغيل', total(w, 'hours')], ['كمية المياه المرفوعة (م3)', total(w, 'water')], ['اسم المصب', s.outfall], ['نطاق الخدمة', s.service_area],
-        
-        // آخر ست خانات: المستهلك وقيمته للكهرباء والسولار ومياه النظافة
-        ['الكهرباء المستهلكة (كيلووات ساعة)', nf(total(p, 'kwh'))], ['قيمة الكهرباء (جنيه)', nf(total(p, 'amount'))],
-        ['السولار المستهلك (لتر)', nf(total(d, 'consumed'))], ['قيمة السولار (جنيه)', nf(total(d, 'fuel_cost'))],
-        ['مياه النظافة المستهلكة (م3)', nf(total(u, 'qty'))], ['قيمة مياه النظافة (جنيه)', nf(total(u, 'amount'))]]) + sign(s);
+        ['ساعات التشغيل', total(w, 'hours')], ['كمية المياه المرفوعة (م3)', total(w, 'water')], ['كمية الكهرباء (ك.و.س)', total(p, 'kwh')], ['قيمة الكهرباء (جنيه)', total(p, 'amount')], ['اسم المصب', s.outfall], ['نطاق الخدمة', s.service_area],
+        ['السولار المستهلك (لتر)', total(d, 'consumed')], ['عداد المياه: السابقة', u[0]?.previous], ['عداد المياه: الحالية', u.at(-1)?.current], ['فرق القراءة (م3)', total(u, 'qty')]]) + '<h3>تفاصيل تشغيل الطلمبات</h3>' + table('pumping', w) + sign(s);
     }).join('');
     else if (k === 'diesel') h = list.map(s => {
       const d = of('diesel', s).sort((x, y) => x.month.localeCompare(y.month));
@@ -95,20 +61,14 @@ async function reports(m) {
     else if (k === 'feed') h = feedReport(list, s => total(of('pumping', s), 'water'), period);
     else if (k.startsWith('eq:')) h = equipReport(k.slice(3), list) + sign();
     else if (k === 'sum') {
-      const tr = await all('treatment');
-      const chlorine = s => total(tr.filter(r => { const d = r.month.slice(0, 7); return r.station_id === s.id && d >= a && d <= b; }), 'cl_cost');
-      // محطة المعالجة: مياهها هي الوارد من المحطات التي تصب فيها مباشرة
-      const lifted = s => s.kind === 'معالجة' ? r2(DB.stations.filter(f => f.parent_id == s.id).reduce((n, f) => n + total(of('pumping', f), 'water'), 0)) : total(of('pumping', s), 'water');
-      const rows = list.map(s => [s.code, s.name, lifted(s), total(of('power', s), 'amount'), total(of('diesel', s), 'fuel_cost'), total(of('water_use', s), 'amount'), chlorine(s)]);
-      h = `<h3>${TITLES.sum} عن ${period}</h3><div class="w"><table><tr>${['كود المحطة', 'اسم المحطة', 'كمية المياه المرفوعة (م3)', 'قيمة استهلاك الكهرباء (جنيه)', 'قيمة استهلاك السولار (جنيه)', 'قيمة استهلاك المياه (جنيه)', 'قيمة استهلاك الكلور (جنيه)'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map((v, i) => '<td>' + esc(i > 1 ? nf(v) : v)).join('')).join('')}<tr><th>الإجمالي<th><th>${[3, 4, 5, 6].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
+      const rows = list.map(s => [s.code, s.name, s.kind, total(of('pumping', s), 'water'), total(of('power', s), 'kwh'), total(of('power', s), 'amount'), total(of('diesel', s), 'consumed'), total(of('water_use', s), 'qty')]);
+      h = `<h3>البيان المجمع للمحطات عن ${period}</h3><div class="w"><table><tr>${['الكود', 'المحطة', 'النوع', 'المياه المرفوعة م3', 'الكهرباء ك.و.س', 'قيمتها ج', 'السولار لتر', 'مياه النظافة م3'].map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v)).join('')).join('')}<tr><th>الإجمالي<th><th>${[3, 4, 5, 6, 7].map(i => '<th>' + nf(rows.reduce((n, r) => n + r[i], 0))).join('')}</table></div>` + sign();
     } else {
       const t = k.slice(2), rows = (await all(t)).filter(r => {
         const sid = t === 'stations' ? r.id : r.station_id, d = (r.month || r.fault_date || r.request_date || (t === 'archive' && r.date) || '').slice(0, 7);
         return (ids.includes(sid) || (!sid && t === 'archive')) && (!d || (d >= a && d <= b)) && (t !== 'claims' || (r.year >= a.slice(0, 4) && r.year <= b.slice(0, 4)));
       });
-      if (t === 'archive') await signFiles(rows);
-      const timed = !['assets', 'stations', 'buildings', 'employees'].includes(t);
-      h = `<h3>${TITLES[k]}${timed ? ' عن ' + period : ''}</h3>` + table(t, rows) + (t === 'diesel' ? fuelRates(list) : '') + sign();
+      h = `<h3>${T[t][0]}</h3>` + table(t, rows) + (t === 'diesel' ? fuelRates(list) : '') + sign();
     }
     if (h && !['water', 'diesel', 'runs'].includes(k)) h = printHead() + h;
     else h = h.split('<div class="phead">').filter(Boolean).map(x => '<div class="page"><div class="phead">' + x + '</div>').join('');
@@ -130,7 +90,7 @@ function feedReport(list, water, period) {
   let h = `<p>السيد المهندس / رئيس قطاع التشغيل والصيانة شمال<br>تحية طيبة وبعد،،<br>مرسل لسيادتكم بيان بكمية المياه المرفوعة لمحطات الصرف الصحي عن ${period} كما هو موضح بالجدول:</p>`;
   for (const p of plants) {
     const mine = lifts.filter(s => plantOf(s) === p), inflow = mine.filter(s => s.parent_id == p.id);
-    h += `<h3>محطات الرفع التابعة لـ ${esc(p.name)} (كود ${esc(p.code)})</h3>${head}${body(mine)}<tr><th colspan="4">إجمالي كمية المياه الواردة لمحطة المعالجة<th>${nf(inflow.reduce((t, s) => t + water(s), 0))}<tr><th colspan="4">إجمالي كمية المياه المعالجة (الوارد × 0.999)<th>${nf(inflow.reduce((t, s) => t + water(s), 0) * 0.999)}</table></div>`;
+    h += `<h3>محطات الرفع التابعة لـ ${esc(p.name)} (كود ${esc(p.code)})</h3>${head}${body(mine)}<tr><th colspan="4">إجمالي كمية المياه الواردة لمحطة المعالجة<th>${nf(inflow.reduce((t, s) => t + water(s), 0))}</table></div>`;
   }
   const loose = lifts.filter(s => !plantOf(s));
   if (loose.length) h += `<h3>محطات غير مربوطة بمحطة معالجة (حدد «تصب في محطة» من قسم المحطات)</h3>${head}${body(loose)}</table></div>`;
@@ -159,7 +119,7 @@ function equipReport(kind, list) {
   const rows = list.flatMap(s => DB.assets.filter(a => a.station_id === s.id && match(a)).map(a => ({ ...a, code: s.code })));
   const cols = [{ k: 'code', l: 'كود المحطة' }, ...T.assets[1]].filter(c => rows.some(r => r[c.k] != null && r[c.k] !== ''));
   if (!rows.length) return '<p>لا توجد أصول من هذا النوع في المحطات المختارة.</p>';
-  return `<h3>${TITLES['eq:' + kind]} (العدد: ${rows.length})</h3><div class="w"><table><tr>${cols.map(c => '<th>' + c.l).join('')}${rows.map(r => '<tr>' + cols.map(c => '<td>' + esc(show(r, c))).join('')).join('')}</table></div>`;
+  return `<h3>تقرير ${kind === 'محول' ? 'المحولات' : kind === 'مولد' ? 'المولدات' : kind === 'طلمبات' ? 'الطلمبات' : 'أجهزة الألترا سونيك'} (العدد: ${rows.length})</h3><div class="w"><table><tr>${cols.map(c => '<th>' + c.l).join('')}${rows.map(r => '<tr>' + cols.map(c => '<td>' + esc(show(r, c))).join('')).join('')}</table></div>`;
 }
 
 // ----- تقارير المرور: إضافة وتعديل وحذف وبحث -----
@@ -225,7 +185,7 @@ async function downReport(list) {
     count += down.length;
     return `<h3>${esc(s.name)} (كود ${esc(s.code)})</h3>` + down.map(a => `<p><b>${esc(a.name)}</b> - ${esc(a.category)} - الحالة: ${esc(a.status)}</p>` + detail(faults.filter(f => f.asset_id === a.id))).join('') + (loose.length ? '<p><b>أعطال قائمة غير مرتبطة بأصل محدد</b></p>' + detail(loose) : '');
   }).join('');
-  return `<h3>${TITLES.down} (عدد الأصول: ${count})</h3>` + (h || '<p>لا توجد أصول معطلة أو متوقفة في المحطات المختارة.</p>');
+  return `<h3>تقرير الأصول المعطلة والمتوقفة (عدد الأصول: ${count})</h3>` + (h || '<p>لا توجد أصول معطلة أو متوقفة في المحطات المختارة.</p>');
 }
 
 // ----- حفظ الملفات والطباعة -----
