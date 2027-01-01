@@ -7,7 +7,6 @@ async function kpiPage(m) {
   m.innerHTML = `<div class="bar"><label>الشهر<input type="month" id="km" value="${last}"></label><button class="btn" id="kgo">عرض</button><button class="btn" id="kpr">🖨️ طباعة / PDF</button></div><div id="out"></div>`;
   $('#kgo').onclick = drawKpi;
   $('#kpr').onclick = () => printReport('#out');
-  await drawKpi();
 }
 
 async function drawKpi() {
@@ -104,14 +103,16 @@ const salaryOf = (list, emp, month) => +(list.filter(r => r.employee_id == emp &
 async function salariesPage(m) {
   if (ME.role !== 'admin') return;
   const [emps, sal] = await Promise.all([all('employees'), all('salaries')]);
-  m.innerHTML = `<div class="bar"><label>يسري من شهر<input type="month" id="sm" value="${new Date().toISOString().slice(0, 7)}"></label><select id="ss">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select><button class="btn" id="ssave">حفظ الرواتب</button></div><div id="list"></div>`;
+  m.innerHTML = `<div class="bar"><label>يسري من شهر<input type="month" id="sm" value="${new Date().toISOString().slice(0, 7)}"></label><select id="ss">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select><button class="btn" id="see">عرض</button><button class="btn" id="ssave">حفظ الرواتب</button><button class="btn x" id="sno">إلغاء</button></div><div id="list"></div>`;
   const draw = () => {
     const month = $('#sm').value, sid = $('#ss').value;
     const rows = emps.filter(e => !sid || e.station_id == sid).sort((a, b) => (a.station_id - b.station_id) || String(a.code).localeCompare(b.code));
     $('#list').innerHTML = `<div class="w"><table><tr><th>الكود<th>الاسم<th>المحطة<th>الراتب الشهري (جنيه)</tr>${rows.map(e => { const v = salaryOf(sal, e.id, month) || ''; return `<tr><td>${esc(e.code)}<td>${esc(e.name)}<td>${esc(stName(e.station_id))}<td><input data-num data-emp="${e.id}" data-old="${v}" value="${v}">`; }).join('')}</table></div><p>إجمالي الرواتب المعروضة: ${nf(rows.reduce((n, e) => n + salaryOf(sal, e.id, month), 0))} جنيه</p>`;
   };
-  $('#sm').onchange = $('#ss').onchange = draw;
-  draw();
+  let shown = false;
+  $('#sm').onchange = $('#ss').onchange = () => shown && draw();
+  $('#see').onclick = () => { shown = true; draw(); };
+  $('#sno').onclick = () => { shown = false; $('#list').innerHTML = ''; };
   $('#ssave').onclick = async () => {
     const from_month = $('#sm').value + '-01';
     const changed = [...document.querySelectorAll('[data-emp]')].filter(x => toNumber(x.value) !== String(x.dataset.old));

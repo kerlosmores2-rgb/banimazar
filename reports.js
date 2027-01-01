@@ -9,7 +9,8 @@ const printBar = '<button class="btn" id="pr">🖨️ طباعة / PDF</button>'
 
 // عناوين التقارير الواضحة (تظهر في القائمة وفي رأس التقرير المطبوع)
 const TITLES = {
-  staff: 'تقرير أعداد العاملين حسب الفئة والوظيفة والمؤهل',
+  sludge: 'تقرير كميات الحمأة بمحطات المعالجة',
+  staff: 'تقرير العاملين: الأعداد حسب الفئة والوظيفة والمؤهل وكشف الأسماء',
   water: 'بيان كمية مياه الصرف الصحي المرفوعة وتكلفتها لكل محطة',
   diesel: 'بيان رصيد السولار لماكينات الديزل (السابق والوارد والمستهلك والمتبقي)',
   runs: 'تقرير استهلاك السولار لماكينات الديزل ومعدلات الاستهلاك',
@@ -28,7 +29,7 @@ const TITLES = {
   't:faults': 'تقرير أعطال الأصول وأعمال الصيانة والإصلاح',
   't:parts': 'تقرير قطع الغيار المطلوبة للمحطات وحالة توريدها',
   't:claims': 'تقرير مطالبات غرامة معامل القدرة الكهربائية',
-  't:treatment': 'تقرير التشغيل الشهري لمحطات المعالجة (المياه المعالجة والحمأة والكلور)',
+  't:treatment': 'تقرير التشغيل الشهري لمحطات المعالجة (المياه المعالجة والاستهلاك وقيمته)',
   't:assets': 'سجل الأصول الثابتة بالمحطات ومواصفاتها الفنية',
   't:stations': 'بيان البيانات الأساسية لمحطات الصرف الصحي',
   't:buildings': 'بيان مباني المحطات ومساحاتها',
@@ -38,11 +39,11 @@ const TITLES = {
 
 async function reports(m) {
   const month = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
-  const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['staff', 'أعداد العاملين'], ['asset', 'تقرير حالة أصل'], ['down', 'تقرير الأصول المعطلة والمتوقفة'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].map(k => ['t:' + k, T[k][0]])];
-  const source = k => ({ water: 'pumping', sum: 'pumping', feed: 'pumping', diesel: 'diesel', runs: 'diesel', asset: 'assets', down: 'assets', staff: 'employees' })[k] || (k.startsWith('eq:') ? 'assets' : k.slice(2));
+  const kinds = [['water', 'بيان كمية المياه وتكلفتها (نموذج المحطة)'], ['diesel', 'بيان رصيد السولار (نموذج المحطة)'], ['runs', 'تقرير استهلاك السولار'], ['feed', 'البيان المجمع لكمية المياه المرفوعة'], ['sludge', 'الحمأة'], ['staff', 'أعداد العاملين'], ['asset', 'تقرير حالة أصل'], ['down', 'تقرير الأصول المعطلة والمتوقفة'], ['eq:محول', 'تقرير المحولات'], ['eq:مولد', 'تقرير المولدات'], ['eq:طلمبات', 'تقرير الطلمبات'], ['eq:جهاز ألترا سونيك', 'تقرير أجهزة الألترا سونيك'], ['sum', 'البيان المجمع للاستهلاك'], ...['pumping', 'power', 'water_use', 'diesel', 'faults', 'parts', 'claims', 'treatment', 'assets', 'stations', 'buildings', 'employees', 'archive'].filter(k => k !== 'employees').map(k => ['t:' + k, T[k][0]])];
+  const source = k => ({ water: 'pumping', sum: 'pumping', feed: 'pumping', diesel: 'diesel', runs: 'diesel', asset: 'assets', down: 'assets', staff: 'employees', sludge: 'treatment' })[k] || (k.startsWith('eq:') ? 'assets' : k.slice(2));
   kinds.splice(0, kinds.length, ...kinds.filter(([k]) => pageOk(source(k))));
-  m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${TITLES[a] || b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="jl" style="display:none">الفئة أو الوظيفة (لعرض الأسماء)<select id="jf"><option value="">الأعداد فقط</option><option value="*">كل العاملين</option>${Object.entries(JOB_GROUPS).map(([g, list]) => `<optgroup label="${g}"><option value="g:${g}">كل ${g}</option>${list.map(j => `<option value="${j}">${j}</option>`).join('')}</optgroup>`).join('')}</select></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
-  <details class="pick"><summary id="ps">المحطات: كل المحطات</summary><label><input type="checkbox" id="allst" checked> <b>كل المحطات</b></label><div class="checks">${myStations().map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join('')}</div></details><div id="out"></div>`;
+  m.innerHTML = `<div class="bar"><label>التقرير<select id="rk">${kinds.map(([a, b]) => `<option value="${a}">${TITLES[a] || b}</option>`).join('')}</select></label><label>من شهر<input type="month" id="ra" value="${month}"></label><label>إلى شهر<input type="month" id="rb" value="${month}"></label><label id="jl" style="display:none">الفئة أو الوظيفة (لعرض الأسماء)<select id="jf"><option value="*">كل العاملين</option><option value="">الأعداد فقط بدون أسماء</option>${Object.entries(JOB_GROUPS).map(([g, list]) => `<optgroup label="${g}"><option value="g:${g}">كل ${g}</option>${list.map(j => `<option value="${j}">${j}</option>`).join('')}</optgroup>`).join('')}</select></label><label id="al" hidden>الأصل<select id="as"></select></label><button class="btn" id="go">عرض</button>${printBar}<button class="btn" id="csv">Excel (CSV)</button></div>
+  <details class="pick"><summary id="ps">المحطات: كل المحطات</summary><label><input type="checkbox" id="allst" checked> <b>كل المحطات</b></label><div class="checks">${myStations().map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join('')}</div><button type="button" class="btn o" onclick="this.parentElement.open=false">تم (إغلاق القائمة)</button></details><div id="out"></div>`;
   // تقرير حالة أصل: محطة واحدة ثم أصل من أصولها
   const assetPick = () => {
     const on = $('#rk').value === 'asset', ids = [...document.querySelectorAll('.checks input:checked')].map(x => +x.value);
@@ -76,7 +77,8 @@ async function reports(m) {
     const of = (n, s) => D[n].filter(r => { const d = (r.month || r.date).slice(0, 7); return r.station_id === s.id && d >= a && d <= b; });
     const period = a === b ? a : `من ${a} إلى ${b}`;
     let h = '';
-    if (k === 'staff') h = await staffReport(list, ids.length === myStations().length, $('#jf').value) + sign();
+    if (k === 'sludge' || k === 't:treatment') h = await plantReport(k === 'sludge', list, a, b, D) + sign();
+    else if (k === 'staff') h = await staffReport(list, ids.length === myStations().length, $('#jf').value) + sign();
     else if (k === 'asset') h = await assetReport(+$('#as').value);
     else if (k === 'down') h = await downReport(list) + sign();
     else if (k === 'water') h = list.map(s => {
@@ -170,6 +172,28 @@ async function staffReport(list, allStations, filter) {
   return h;
 }
 
+// ----- محطات المعالجة: التشغيل الشهري والحمأة -----
+async function plantReport(sludge, list, a, b, D) {
+  const tr = await all('treatment'), rows = [];
+  const inRange = r => { const d = String(r.month).slice(0, 7); return d >= a && d <= b; };
+  for (const s of list.filter(x => x.kind === 'معالجة')) {
+    const feeds = D.pumping.filter(p => DB.stations.find(x => x.id === p.station_id)?.parent_id == s.id).map(p => ({ ...p, station_id: s.id }));
+    const months = [...new Set([...tr, ...D.power, ...D.diesel, ...D.water_use, ...feeds].filter(r => r.station_id === s.id && inRange(r)).map(r => String(r.month).slice(0, 7)))].sort();
+    for (const m of months) {
+      const sum = (t, k) => total(t.filter(r => r.station_id === s.id && String(r.month).startsWith(m)), k);
+      const inflow = r2(D.pumping.filter(p => DB.stations.find(x => x.id === p.station_id)?.parent_id == s.id && String(p.month).startsWith(m)).reduce((n, p) => n + +p.water, 0) * 0.999);
+      const treated = sum(tr, 'treated_m3') || inflow;
+      rows.push(sludge ? [s.name, m, treated, sum(tr, 'sludge_m3')]
+        : [s.name, m, treated, sum(D.power, 'kwh'), sum(D.power, 'amount'), sum(D.water_use, 'qty'), sum(D.water_use, 'amount'), sum(D.diesel, 'consumed'), sum(D.diesel, 'fuel_cost'), sum(tr, 'chlorine_kg'), sum(tr, 'cl_cost')]);
+    }
+  }
+  const head = sludge ? ['المحطة', 'الشهر', 'المياه المعالجة (م3)', 'كمية الحمأة (م3)']
+    : ['المحطة', 'الشهر', 'المياه المعالجة (م3)', 'الكهرباء (ك.و.س)', 'قيمة الكهرباء (ج)', 'المياه النظيفة (م3)', 'قيمة المياه (ج)', 'السولار (لتر)', 'قيمة السولار (ج)', 'الكلور (كجم)', 'قيمة الكلور (ج)'];
+  const title = `<h3>${TITLES[sludge ? 'sludge' : 't:treatment']} ${a === b ? 'عن ' + a : 'من ' + a + ' إلى ' + b}</h3>`;
+  if (!rows.length) return title + '<p>لا توجد بيانات لمحطات معالجة في الاختيار الحالي.</p>';
+  return title + `<div class="w"><table><tr>${head.map(x => '<th>' + x).join('')}${rows.map(r => '<tr>' + r.map((v, i) => '<td>' + esc(i > 1 ? nf(v) : v)).join('')).join('')}<tr><th>الإجمالي<th>${head.slice(2).map((_, i) => '<th>' + nf(rows.reduce((n, r) => n + r[i + 2], 0))).join('')}</table></div>`;
+}
+
 // ----- حالة أصل: المواصفات والأعطال وتاريخه -----
 async function assetReport(id) {
   const x = DB.assets.find(a => a.id === id);
@@ -194,15 +218,17 @@ async function inspect(m) {
   const mine = myStations().map(s => s.id);
   const rows = (await all('inspections')).filter(r => mine.includes(r.station_id)).sort((a, b) => String(b.date).localeCompare(a.date));
   const items = r => JSON.parse(r.items || '[]');
-  m.innerHTML = `<div class="bar">${can('add') ? '<button class="btn" id="new">➕ تقرير مرور جديد</button>' : ''}<select id="fs">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select><input id="find" placeholder="بحث بالتاريخ أو المتابع أو الأصل أو الملاحظات...">${printBar}</div><div id="fm" class="noprint"></div><div id="list" class="noprint"></div><div id="view"></div>`;
+  m.innerHTML = `<div class="bar">${can('add') ? '<button class="btn" id="new">➕ تقرير مرور جديد</button>' : ''}<select id="fs">${options(myStations().map(s => [s.id, s.name]), '', 'كل المحطات')}</select><input id="find" placeholder="بحث بالتاريخ أو المتابع أو الأصل أو الملاحظات..."><button class="btn" id="see">عرض</button><button class="btn o" id="hide">إخفاء</button>${printBar}</div><div id="fm" class="noprint"></div><div id="list" class="noprint"></div><div id="view"></div>`;
   $('#pr').onclick = () => printReport('#view');
   const draw = () => {
     const sid = $('#fs').value, w = $('#find').value.trim();
     const found = rows.filter(r => (!sid || r.station_id == sid) && (!w || [r.date, r.inspector, r.notes, r.next, stName(r.station_id), items(r).flat().join(' ')].join(' ').includes(w)));
     $('#list').innerHTML = found.length ? `<div class="w"><table><tr><th>المحطة<th>تاريخ المرور<th>المتابع<th>أصول لا تعمل<th>المرور القادم<th class="act">إجراء</tr>${found.map(r => `<tr><td>${esc(stName(r.station_id))}<td>${esc(r.date)}<td>${esc(r.inspector)}<td>${items(r).filter(i => i[2] === 'لا يعمل').length}<td>${esc(r.next)}<td class="act"><button class="btn o" data-v="${r.id}">عرض</button> ${can('edit') ? `<button class="btn" data-e="${r.id}">تعديل</button> ` : ''}${can('delete') ? `<button class="btn x" data-d="${r.id}">حذف</button>` : ''}`).join('')}</table></div>` : '<p>لا توجد تقارير.</p>';
   };
-  $('#fs').oninput = $('#find').oninput = draw;
-  draw();
+  let shown = false;
+  $('#fs').oninput = $('#find').oninput = () => shown && draw();
+  $('#see').onclick = () => { shown = true; draw(); };
+  $('#hide').onclick = () => { shown = false; $('#list').innerHTML = ''; $('#view').innerHTML = ''; };
   const open = (row = {}) => {
     $('#view').innerHTML = '';
     $('#fm').innerHTML = `<form class="f"><label>المحطة<select name="station_id" required>${options(myStations().map(s => [s.id, s.name]), row.station_id)}</select></label><label>تاريخ المرور<input type="date" name="date" required value="${esc(row.date || new Date().toISOString().slice(0, 10))}"></label><label>المتابع<input name="inspector" value="${esc(row.inspector)}"></label><label>موعد المرور القادم<input type="date" name="next" value="${esc(row.next)}"></label><label style="grid-column:1/-1">ملاحظات عامة<textarea name="notes">${esc(row.notes)}</textarea></label><div id="items" style="grid-column:1/-1"></div><button class="btn">${row.id ? 'حفظ التعديل' : 'حفظ التقرير'}</button><button type="button" class="btn x" id="no">إلغاء</button></form>`;
